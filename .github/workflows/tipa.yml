@@ -1,7 +1,6 @@
 name: Build TIPA (nojb)
-# Build dylib (login ban clipboard + export) tren Theos/Ubuntu + azule inject vao IPA Facebook
-# DA GIAI MA (lay tu FB_IPA_URL, mac dinh = release fbsrc) -> ra .tipa + Release tag "tipa".
-# Tai .tipa tu Releases roi mo bang TrollStore.
+# Build dylib (login clipboard + export) tren Theos/Ubuntu + azule inject 2 lan vao IPA Facebook
+# DA GIAI MA (FB_IPA_URL, mac dinh release fbsrc) -> .tipa + Release tag "tipa". Cai bang TrollStore.
 on:
   workflow_dispatch:
   push:
@@ -36,7 +35,6 @@ jobs:
         run: |
           set -eo pipefail
           sudo apt-get update && sudo apt-get install -y zip unzip curl xmlstarlet libxml2-utils jq
-          # ldid khong tren PATH o step run (chi trong Theos) -> tai prebuilt, fallback tim trong THEOS
           sudo curl -fsSL https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64 -o /usr/local/bin/ldid && sudo chmod +x /usr/local/bin/ldid || true
           if ! command -v ldid >/dev/null; then L=$(find "$THEOS" -name 'ldid*' -type f 2>/dev/null | head -1); [ -n "$L" ] && sudo ln -sf "$L" /usr/local/bin/ldid; fi
           echo "ldid: $(command -v ldid || echo MISSING)"
@@ -44,29 +42,36 @@ jobs:
           curl -fL "$FB_IPA_URL" -o Facebook.ipa
           echo "IPA size: $(wc -c < Facebook.ipa)"
 
-          # lay entitlements GOC cua FB (keychain T84QZS65DQ.*, app-group group.com.facebook.family) de ap lai sau
+          # entitlements GOC cua FB (keychain T84QZS65DQ.*, app-group facebook.family) de ap lai sau
           rm -rf work && mkdir work && (cd work && unzip -q ../Facebook.ipa)
           APP="$(ls -d work/Payload/*.app | head -1)"
           BINNAME="$(basename "$APP" .app)"
           ldid -e "$APP/$BINNAME" > ent.plist || true
           echo "== ent.plist $(wc -c < ent.plist) bytes =="
 
-          # azule inject 2 dylib (PATH TUYET DOI; azule doi cwd nen path tuong doi se mat)
           git clone --depth 1 https://github.com/Al4ise/Azule.git azule
-          IPA_ABS="$PWD/Facebook.ipa"; OUT_ABS="$PWD/FBmod"
           D1="$PWD/out/FBTokenLoginTipa.dylib"; D2="$PWD/out/FBTokenExport.dylib"
           ls -l "$D1" "$D2"
-          ( cd azule && bash ./azule -i "$IPA_ABS" -o "$OUT_ABS" -f "$D1" -f "$D2" )
-          IPA_OUT="$(ls "$PWD"/FBmod*.ipa "$PWD"/FBmod*.tipa 2>/dev/null | head -1)"
-          echo "IPA_OUT=$IPA_OUT"
-          [ -n "$IPA_OUT" ] || { echo "azule khong ra file output"; exit 1; }
+          # azule chi nhan 1 dylib/lan + return !=0 du da tao file -> inject 2 pass, tim output trong thu muc -o
+          inj() {
+            rm -rf "$2"
+            ( cd azule && bash ./azule -i "$1" -o "$2" -f "$3" ) >&2 || true
+            ls "$2"/*.ipa 2>/dev/null | head -1
+          }
+          S1="$(inj "$PWD/Facebook.ipa" "$PWD/az1" "$D1")"
+          [ -n "$S1" ] || { echo "pass1 (login) fail"; exit 1; }
+          echo "pass1=$S1"
+          S2="$(inj "$S1" "$PWD/az2" "$D2")"
+          [ -n "$S2" ] || { echo "pass2 (export) fail"; exit 1; }
+          echo "pass2=$S2"
 
-          # ap lai entitlements GOC vao binary chinh + fakesign dylib, roi dong .tipa
-          rm -rf fin && mkdir fin && (cd fin && unzip -q "$IPA_OUT")
+          # ap lai entitlements GOC + fakesign dylib, roi dong .tipa
+          rm -rf fin && mkdir fin && (cd fin && unzip -q "$S2")
           APP2="$(ls -d fin/Payload/*.app | head -1)"
+          echo "== dylib trong app sau inject ==" && ls "$APP2"/*.dylib 2>/dev/null
           if [ -s ent.plist ]; then ldid -Sent.plist "$APP2/$BINNAME"; else ldid -S "$APP2/$BINNAME"; fi
           for d in "$APP2"/*.dylib "$APP2"/Frameworks/*.dylib "$APP2"/Frameworks/*.framework/*; do [ -f "$d" ] && ldid -S "$d" || true; done
-          (cd fin && zip -qr "$PWD/../FB_TokenTweaks.tipa" Payload)
+          (cd fin && zip -qr "$OLDPWD/FB_TokenTweaks.tipa" Payload)
           echo "== .tipa ==" && ls -l FB_TokenTweaks.tipa
           cp FB_TokenTweaks.tipa out/
 

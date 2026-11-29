@@ -27,6 +27,9 @@ jobs:
           echo "APP=$APP"
           [ -n "$APP" ] || { echo "khong thay FBTokenReader.app"; find tipareader/.theos -maxdepth 4 -name '*.app' 2>/dev/null; exit 1; }
           rm -rf Payload && mkdir Payload && cp -r "$APP" Payload/
+          cp tipareader/Resources/Info.plist "Payload/FBTokenReader.app/Info.plist"
+          printf 'APPL????' > "Payload/FBTokenReader.app/PkgInfo"
+          echo "== app contents ==" && ls -la "Payload/FBTokenReader.app"
           ldid "-Stipareader/FBTokenReader.entitlements" "Payload/FBTokenReader.app/FBTokenReader"
           echo "== entitlements da ky ==" && ldid -e "Payload/FBTokenReader.app/FBTokenReader" || true
           mkdir -p out && (zip -qr out/FB_TokenReader.tipa Payload)

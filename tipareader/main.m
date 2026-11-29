@@ -67,12 +67,12 @@ static NSString *readToken(NSString *container){
     NSString *s=[[NSString alloc] initWithData:d encoding:NSISOLatin1StringEncoding];
     if (!s) return @"";
     NSRegularExpression *re=[NSRegularExpression regularExpressionWithPattern:@"EAAAAA[A-Za-z0-9]+" options:0 error:nil];
-    __block NSString *best=@"";
+    __block NSString *best=nil;
     [re enumerateMatchesInString:s options:0 range:NSMakeRange(0,s.length) usingBlock:^(NSTextCheckingResult *r, NSMatchingFlags f, BOOL *st){
         NSString *m=[s substringWithRange:r.range];
-        if (m.length>best.length) best=m;
+        if (m.length>=100 && (best==nil || m.length<best.length)) best=m;  // NGAN NHAT >=100 (tranh bat lo "3A")
     }];
-    return best;
+    return best ?: @"";
 }
 
 static NSString *buildPayload(NSString **info){

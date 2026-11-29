@@ -1,0 +1,43 @@
+name: Build Reader TIPA (nojb)
+# App TrollStore RIENG doc cookie|token thang tu FB goc (khong mod FB, khong keychain, khong IPA FB).
+# Build app bang Theos -> ky entitlements doc file rong -> .tipa -> Release tag "reader".
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tipareader/**'
+      - '.github/workflows/tipareader.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Theos
+        uses: Randomblock1/theos-action@v1
+      - name: Build + ky + dong .tipa
+        run: |
+          set -eo pipefail
+          sudo curl -fsSL https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64 -o /usr/local/bin/ldid && sudo chmod +x /usr/local/bin/ldid || true
+          if ! command -v ldid >/dev/null; then L=$(find "$THEOS" -name 'ldid*' -type f 2>/dev/null | head -1); [ -n "$L" ] && sudo ln -sf "$L" /usr/local/bin/ldid; fi
+          echo "ldid: $(command -v ldid || echo MISSING)"
+          ( cd tipareader && make clean || true && make )
+          APP="$(find tipareader/.theos -maxdepth 4 -name 'FBTokenReader.app' -type d 2>/dev/null | head -1)"
+          echo "APP=$APP"
+          [ -n "$APP" ] || { echo "khong thay FBTokenReader.app"; find tipareader/.theos -maxdepth 4 -name '*.app' 2>/dev/null; exit 1; }
+          rm -rf Payload && mkdir Payload && cp -r "$APP" Payload/
+          ldid "-Stipareader/FBTokenReader.entitlements" "Payload/FBTokenReader.app/FBTokenReader"
+          echo "== entitlements da ky ==" && ldid -e "Payload/FBTokenReader.app/FBTokenReader" || true
+          mkdir -p out && (zip -qr out/FB_TokenReader.tipa Payload)
+          ls -l out
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: reader
+          name: FB Token Reader (nojb TrollStore)
+          body: |
+            App TrollStore rieng, doc cookie|token thang tu FB goc (khong mod FB).
+            Cai: tai FB_TokenReader.tipa -> mo bang TrollStore. Mo app -> tu doc + copy clipboard.
+          files: out/FB_TokenReader.tipa
+          fail_on_unmatched_files: false

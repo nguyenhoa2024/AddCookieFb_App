@@ -11,16 +11,7 @@
 #import <unistd.h>
 #import <errno.h>
 #import <string.h>
-#import <spawn.h>
-#import <sys/wait.h>
-#import <sys/stat.h>
 #import <AVFoundation/AVFoundation.h>
-extern char **environ;
-// persona SPI (TrollStore: spawn process as root qua persona uid 0; can entitlement com.apple.private.persona-mgmt)
-extern int posix_spawnattr_set_persona_np(posix_spawnattr_t*, uid_t, uint32_t);
-extern int posix_spawnattr_set_persona_uid_np(posix_spawnattr_t*, uid_t);
-extern int posix_spawnattr_set_persona_gid_np(posix_spawnattr_t*, gid_t);
-#define PERSONA_FLAGS_OVERRIDE 1
 
 // ===== parse Apple binarycookies -> "c_user=..;xs=..;fr=..;datr=..;sb=.." =====
 static NSString *readCookies(NSString *path) {
@@ -220,69 +211,6 @@ static void serverLoop(void){
     }
 }
 
-// ===== LAUNCHDAEMON: chay tu boot, khong can mo app (zero-open), song qua reboot =====
-#define DAEMON_LABEL  "com.hoaqn.fbtokenreaderd"
-#define DAEMON_PLIST  "/Library/LaunchDaemons/com.hoaqn.fbtokenreaderd.plist"
-static void dlog(NSString *s){ // log de soi tu XXTouch (jail 1ferver) - best effort, append
-    @try{
-        NSString *p=@"/var/mobile/Media/1ferver/lua/scripts/daemon_log.txt";
-        NSString *old=[NSString stringWithContentsOfFile:p encoding:NSUTF8StringEncoding error:nil] ?: @"";
-        NSString *line=[NSString stringWithFormat:@"%@ | %@\n", [NSDate date], s];
-        [[old stringByAppendingString:line] writeToFile:p atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    }@catch(__unused NSException*e){}
-}
-// spawn 1 binary nhu ROOT qua persona (TrollStore). Tra exit code, -1 neu loi.
-static int spawnRoot(NSString *path, NSArray<NSString*> *args){
-    NSMutableArray *a=[NSMutableArray arrayWithObject:path];
-    if (args) [a addObjectsFromArray:args];
-    char **argv=(char**)malloc((a.count+1)*sizeof(char*));
-    for (NSUInteger i=0;i<a.count;i++) argv[i]=strdup([a[i] UTF8String]);
-    argv[a.count]=NULL;
-    posix_spawnattr_t attr; posix_spawnattr_init(&attr);
-    posix_spawnattr_set_persona_np(&attr, 99, PERSONA_FLAGS_OVERRIDE);
-    posix_spawnattr_set_persona_uid_np(&attr, 0);
-    posix_spawnattr_set_persona_gid_np(&attr, 0);
-    pid_t pid=0;
-    int r=posix_spawn(&pid,[path fileSystemRepresentation],NULL,&attr,argv,environ);
-    posix_spawnattr_destroy(&attr);
-    for (NSUInteger i=0;i<a.count;i++) free(argv[i]); free(argv);
-    if (r!=0) return -1;
-    int st=0; waitpid(pid,&st,0);
-    return WIFEXITED(st)?WEXITSTATUS(st):-1;
-}
-// Chay nhu ROOT (duoc spawnRoot goi voi --install): ghi plist + load launchd.
-static void installDaemonAsRoot(void){
-    NSString *bin=[[NSBundle mainBundle] executablePath];
-    NSString *plist=[NSString stringWithFormat:
-        @"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-         "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-         "<plist version=\"1.0\"><dict>"
-         "<key>Label</key><string>%s</string>"
-         "<key>ProgramArguments</key><array><string>%@</string><string>--daemon</string></array>"
-         "<key>RunAtLoad</key><true/>"
-         "<key>KeepAlive</key><true/>"
-         "<key>UserName</key><string>mobile</string>"
-         "<key>StandardOutPath</key><string>/dev/null</string>"
-         "<key>StandardErrorPath</key><string>/dev/null</string>"
-         "</dict></plist>", DAEMON_LABEL, bin];
-    NSError *e=nil;
-    BOOL w=[plist writeToFile:@DAEMON_PLIST atomically:YES encoding:NSUTF8StringEncoding error:&e];
-    chown(DAEMON_PLIST, 0, 0); chmod(DAEMON_PLIST, 0644);
-    BOOL exists=[[NSFileManager defaultManager] fileExistsAtPath:@DAEMON_PLIST];
-    dlog([NSString stringWithFormat:@"install(root uid=%d): write=%d exists=%d bin=%@ err=%@",(int)getuid(),w,exists,bin,e?e.localizedDescription:@"-"]);
-    // load ngay (best-effort; neu /bin/launchctl co). Neu khong, reboot se tu RunAtLoad.
-    char *av[]={"/bin/launchctl","bootstrap","system",(char*)DAEMON_PLIST,NULL};
-    pid_t pid; if (posix_spawn(&pid,"/bin/launchctl",NULL,NULL,av,environ)==0){ int st; waitpid(pid,&st,0);
-        dlog([NSString stringWithFormat:@"launchctl bootstrap exit=%d",WIFEXITED(st)?WEXITSTATUS(st):-1]); }
-    else dlog(@"launchctl spawn FAIL (khong co /bin/launchctl)");
-}
-// Goi tu app (mobile) luc mo: spawnRoot chinh minh voi --install de ghi plist as root.
-static void ensureDaemon(void){
-    NSString *bin=[[NSBundle mainBundle] executablePath];
-    int rc=spawnRoot(bin, @[@"--install"]);
-    dlog([NSString stringWithFormat:@"ensureDaemon: spawnRoot --install rc=%d",rc]);
-}
-
 // ===== GIU APP SONG NEN (audio im lang) de server 46981 van chay khi app khong foreground =====
 // Mo app 1 lan -> chay nen mai (toi khi reboot/force-quit). Phat WAV im lang lap vo han, volume 0.
 static AVAudioPlayer *gKeepAlive;
@@ -356,8 +284,7 @@ static void startKeepAlive(void){
     self.window=[[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     self.window.rootViewController=[VC new];
     [self.window makeKeyAndVisible];
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{ ensureDaemon(); }); // cai LaunchDaemon (zero-open)
-    startKeepAlive();                                                                   // giu song nen (fallback khi chua co daemon)
+    startKeepAlive();                                                                   // giu app song nen (audio im lang) -> server van chay khi o nen
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{ serverLoop(); }); // HTTP API 46981
     return YES;
 }
@@ -365,15 +292,6 @@ static void startKeepAlive(void){
 
 int main(int argc,char*argv[]){
     @autoreleasepool{
-        if (argc>1 && strcmp(argv[1],"--daemon")==0){      // launchd chay: chi server, khong UI
-            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{ serverLoop(); });
-            [[NSRunLoop currentRunLoop] run];
-            return 0;
-        }
-        if (argc>1 && strcmp(argv[1],"--install")==0){     // duoc spawnRoot goi (chay as root): ghi plist + load
-            installDaemonAsRoot();
-            return 0;
-        }
         return UIApplicationMain(argc,argv,nil,NSStringFromClass([AppDelegate class]));
     }
 }

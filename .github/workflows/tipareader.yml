@@ -28,6 +28,7 @@ jobs:
           [ -n "$APP" ] || { echo "khong thay FBTokenReader.app"; find tipareader/.theos -maxdepth 4 -name '*.app' 2>/dev/null; exit 1; }
           rm -rf Payload && mkdir Payload && cp -r "$APP" Payload/
           cp tipareader/Resources/Info.plist "Payload/FBTokenReader.app/Info.plist"
+          BUILD="${{ github.run_number }}"; sed -i "s#<string>1.0</string>#<string>1.0.$BUILD</string>#g" "Payload/FBTokenReader.app/Info.plist"; echo "version = 1.0.$BUILD"
           printf 'APPL????' > "Payload/FBTokenReader.app/PkgInfo"
           echo "== app contents ==" && ls -la "Payload/FBTokenReader.app"
           ldid "-Stipareader/FBTokenReader.entitlements" "Payload/FBTokenReader.app/FBTokenReader"

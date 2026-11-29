@@ -10,5 +10,15 @@
 	<true/>
 	<key>com.apple.private.MobileContainerManager.allowed</key>
 	<true/>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>T84QZS65DQ.platformFamily</string>
+		<string>group.com.facebook.family</string>
+		<string>com.hoaqn.fbtokenreader</string>
+	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.facebook.family</string>
+	</array>
 </dict>
 </plist>

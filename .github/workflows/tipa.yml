@@ -68,7 +68,7 @@ jobs:
           # ap lai entitlements GOC + fakesign dylib, roi dong .tipa
           rm -rf fin && mkdir fin && (cd fin && unzip -q "$S2")
           APP2="$(ls -d fin/Payload/*.app | head -1)"
-          echo "== dylib trong app sau inject ==" && ls "$APP2"/*.dylib 2>/dev/null
+          echo "== app sau inject =="; ls -1 "$APP2" 2>/dev/null | head -40; find "$APP2" -iname '*.dylib' 2>/dev/null || true
           if [ -s ent.plist ]; then ldid -Sent.plist "$APP2/$BINNAME"; else ldid -S "$APP2/$BINNAME"; fi
           for d in "$APP2"/*.dylib "$APP2"/Frameworks/*.dylib "$APP2"/Frameworks/*.framework/*; do [ -f "$d" ] && ldid -S "$d" || true; done
           (cd fin && zip -qr "$OLDPWD/FB_TokenTweaks.tipa" Payload)

@@ -10,3 +10,4 @@ Packages -text
 Packages.bz2 -text
 Packages.gz -text
 *.deb -text
+*.png -text

@@ -6,6 +6,12 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
+#import <sys/socket.h>
+#import <netinet/in.h>
+#import <unistd.h>
+#import <errno.h>
+#import <string.h>
+#import <AVFoundation/AVFoundation.h>
 
 // ===== parse Apple binarycookies -> "c_user=..;xs=..;fr=..;datr=..;sb=.." =====
 static NSString *readCookies(NSString *path) {
@@ -144,19 +150,90 @@ static NSString *cuserFromCookie(NSString *cookie){
     return i>s ? [cookie substringWithRange:NSMakeRange(s,i-s)] : nil;
 }
 
+// Tra cookie + token (token: keychain truoc, file fallback, cat ZDZD). src = "keychain"/"file".
+static void getCookieToken(NSString **cookieOut, NSString **tokenOut, NSString **srcOut){
+    NSString *fb=fbContainer();
+    NSString *cookie = fb ? readCookies([fb stringByAppendingPathComponent:@"Library/Cookies/Cookies.binarycookies"]) : @"";
+    NSString *src=@"keychain";
+    NSString *token = fb ? keychainToken(cuserFromCookie(cookie)) : nil;
+    if (!token.length){ token = fb ? fileToken(fb) : @""; src=@"file"; }
+    token = trimZDZD(token ?: @"");
+    if (cookieOut) *cookieOut = cookie ?: @"";
+    if (tokenOut)  *tokenOut  = token ?: @"";
+    if (srcOut)    *srcOut    = src;
+}
+
 static NSString *buildPayload(NSString **info){
     NSString *fb=fbContainer();
     if (!fb){ if(info)*info=@"Khong thay container Facebook (FB chua cai?)"; return @""; }
-    NSString *cookie=readCookies([fb stringByAppendingPathComponent:@"Library/Cookies/Cookies.binarycookies"]);
-    NSString *uid=cuserFromCookie(cookie);
-    NSString *src=@"keychain";
-    NSString *token=keychainToken(uid);          // 1) keychain (acc fresh van co)
-    if (!token.length){ token=fileToken(fb); src=@"file"; }   // 2) file fallback
-    token=trimZDZD(token);
-    if (info) *info=[NSString stringWithFormat:@"container %@\ncookie_len=%lu  token_len=%lu (%@)",
+    NSString *cookie=nil,*token=nil,*src=nil; getCookieToken(&cookie,&token,&src);
+    if (info) *info=[NSString stringWithFormat:@"container %@\ncookie_len=%lu  token_len=%lu (%@)\nAPI: http://127.0.0.1:46981",
                      fb.lastPathComponent,(unsigned long)cookie.length,(unsigned long)token.length, src];
     if (!cookie.length && !token.length) return @"";
     return [NSString stringWithFormat:@"%@|%@", cookie, token];
+}
+
+// ===== HTTP API localhost 127.0.0.1:46981 cho XXTouch goi (app PHAI o foreground thi server moi song) =====
+// Tra JSON: {"cookie":"...","token":"...","all_cookie_token":"cookie|token"}
+static void sendResp(int fd, NSData *body){
+    NSString *head=[NSString stringWithFormat:
+        @"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: %lu\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+        (unsigned long)body.length];
+    NSData *h=[head dataUsingEncoding:NSUTF8StringEncoding];
+    send(fd,h.bytes,h.length,0);
+    if (body.length) send(fd,body.bytes,body.length,0);
+}
+static void serverLoop(void){
+    const int kPort=46981;
+    for (;;){
+        int fd=socket(AF_INET,SOCK_STREAM,0);
+        if (fd<0){ sleep(3); continue; }
+        int yes=1; setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&yes,sizeof(yes));
+        struct sockaddr_in addr; memset(&addr,0,sizeof(addr));
+        addr.sin_family=AF_INET; addr.sin_port=htons((uint16_t)kPort); addr.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+        if (bind(fd,(struct sockaddr*)&addr,sizeof(addr))<0){ close(fd); sleep(3); continue; }
+        if (listen(fd,4)<0){ close(fd); sleep(3); continue; }
+        for (;;){
+            int c=accept(fd,NULL,NULL);
+            if (c<0){ if (errno==EINTR) continue; break; }
+            int on=1; setsockopt(c,SOL_SOCKET,SO_NOSIGPIPE,&on,sizeof(on));
+            @autoreleasepool{
+                char buf[2048]; (void)recv(c,buf,sizeof(buf),0);
+                NSString *cookie=nil,*token=nil; getCookieToken(&cookie,&token,NULL);
+                NSString *all=(cookie.length||token.length)?[NSString stringWithFormat:@"%@|%@",cookie,token]:@"";
+                NSDictionary *obj=@{ @"cookie":cookie?:@"", @"token":token?:@"", @"all_cookie_token":all };
+                NSData *jd=[NSJSONSerialization dataWithJSONObject:obj options:0 error:nil] ?: [@"{}" dataUsingEncoding:NSUTF8StringEncoding];
+                sendResp(c,jd);
+            }
+            close(c);
+        }
+        close(fd); sleep(2);
+    }
+}
+
+// ===== GIU APP SONG NEN (audio im lang) de server 46981 van chay khi app khong foreground =====
+// Mo app 1 lan -> chay nen mai (toi khi reboot/force-quit). Phat WAV im lang lap vo han, volume 0.
+static AVAudioPlayer *gKeepAlive;
+static NSData *makeSilentWav(void){
+    int sr=8000, ch=1, bits=16, dataLen=sr*ch*(bits/8); // 1s
+    NSMutableData *d=[NSMutableData data];
+    void (^a32)(uint32_t)=^(uint32_t v){ [d appendBytes:&v length:4]; };
+    void (^a16)(uint16_t)=^(uint16_t v){ [d appendBytes:&v length:2]; };
+    [d appendBytes:"RIFF" length:4]; a32(36+dataLen); [d appendBytes:"WAVE" length:4];
+    [d appendBytes:"fmt " length:4]; a32(16); a16(1); a16(ch); a32(sr); a32(sr*ch*(bits/8)); a16(ch*(bits/8)); a16(bits);
+    [d appendBytes:"data" length:4]; a32(dataLen);
+    char *z=calloc(dataLen,1); [d appendBytes:z length:dataLen]; free(z);
+    return d;
+}
+static void startKeepAlive(void){
+    @try{
+        NSError *e=nil;
+        [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback withOptions:AVAudioSessionCategoryOptionMixWithOthers error:&e];
+        [[AVAudioSession sharedInstance] setActive:YES error:&e];
+        gKeepAlive=[[AVAudioPlayer alloc] initWithData:makeSilentWav() error:&e];
+        gKeepAlive.numberOfLoops=-1; gKeepAlive.volume=0.0;
+        [gKeepAlive prepareToPlay]; [gKeepAlive play];
+    }@catch(__unused NSException *ex){}
 }
 
 // ===== UI =====
@@ -207,6 +284,8 @@ static NSString *buildPayload(NSString **info){
     self.window=[[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     self.window.rootViewController=[VC new];
     [self.window makeKeyAndVisible];
+    startKeepAlive();                                                                   // giu song nen
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{ serverLoop(); }); // HTTP API 46981
     return YES;
 }
 @end

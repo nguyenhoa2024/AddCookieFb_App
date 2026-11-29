@@ -39,7 +39,11 @@ jobs:
         if: ${{ env.FB_IPA_URL != '' }}
         run: |
           set -eo pipefail
-          sudo apt-get update && sudo apt-get install -y zip unzip curl
+          sudo apt-get update && sudo apt-get install -y zip unzip curl xmlstarlet libxml2-utils
+          # ldid (Theos co nhung khong tren PATH o step nay) -> tai prebuilt, fallback tim trong THEOS
+          sudo curl -fsSL https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64 -o /usr/local/bin/ldid && sudo chmod +x /usr/local/bin/ldid || true
+          if ! command -v ldid >/dev/null; then L=$(find "$THEOS" -name 'ldid*' -type f 2>/dev/null | head -1); [ -n "$L" ] && sudo ln -sf "$L" /usr/local/bin/ldid; fi
+          ldid 2>/dev/null; echo "ldid: $(command -v ldid || echo MISSING)"
           curl -fL "$FB_IPA_URL" -o Facebook.ipa
           echo "IPA size: $(wc -c < Facebook.ipa)"
 

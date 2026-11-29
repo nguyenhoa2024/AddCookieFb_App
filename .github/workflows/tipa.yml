@@ -17,7 +17,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      FB_IPA_URL: ${{ secrets.FB_IPA_URL }}   # secrets khong dung truc tiep trong if: -> map qua env
+      FB_IPA_URL: ${{ secrets.FB_IPA_URL || 'https://github.com/nguyenhoa2024/AddCookieFb_App/releases/download/fbsrc/Facebook_588.1.0.ipa' }}
     steps:
       - uses: actions/checkout@v4
       - name: Setup Theos

@@ -518,8 +518,8 @@ static void startKeepAlive(void){
         [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12],
     ]];
 
-    self.objField=[self field:@"Object ID / UID / LINK bài (copy từ phone cũng được)"];
-    self.textField=[self field:@"Message / Link / Param  (comment, share link…)"];
+    self.objField=[self field:@"🔗 LINK / Object / UID  (dán link copy từ phone vào đây)"];
+    self.textField=[self field:@"📝 Nội dung: comment / bài đăng / caption AVT"];
 
     UIStackView *tokRow=[self row:@[
         [self btn:@"📋 Copy cookie | token" sel:@selector(doCopy) color:fbblue],
@@ -775,9 +775,9 @@ static void startKeepAlive(void){
         @[@"Like 1 bài (ID/link)",       @"POST_ID",                 @"",                 @"POST  {obj}/likes   → Object = id/link bài, bấm 'Like'"],
         @[@"Follow user",               @"UID",                     @"",                 @"POST  {uid}/subscribers   → bấm 'Follow'"],
         @[@"Vào nhóm (join)",           @"https://www.facebook.com/share/g/XXXX/", @"",   @"Object = ID số HOẶC link (web/phone/share/vanity) → bấm 'Join nhóm' (tự resolve ra id; group cần duyệt = gửi yêu cầu, trả true)"],
-        @[@"Share link lên tường",      @"",   @"https://www.facebook.com/reel/123",     @"POST  me/feed link=…   → bấm 'Share'"],
+        @[@"Share link lên tường",      @"https://www.facebook.com/reel/123", @"",       @"Dán LINK vào ô TRÊN → bấm 'Share' (POST me/feed link=). Ô dưới (tuỳ chọn) = caption bài share."],
         @[@"Check AVT (có ảnh chưa)",   @"",                        @"",                 @"GET  me?fields=picture → bấm 'Check AVT' (có 't39.30808' = đã có avatar)"],
-        @[@"Upload AVT (bỏ trống = LAN)", @"",   @"",                 @"Bấm 'Upload AVT' luôn: Text TRỐNG → tự lấy ảnh LAN mặc định; Object TRỐNG → caption random. Muốn tự chọn: Text = URL ảnh (public/LAN 192.168.*), Object = caption."],
+        @[@"Upload AVT (bỏ trống = LAN)", @"",   @"",                 @"Bấm 'Upload AVT' luôn: ô TRÊN trống → tự lấy ảnh LAN mặc định; ô DƯỚI trống → caption random. Tự chọn: ô trên = URL ảnh (public/LAN 192.168.*), ô dưới = caption."],
     ];
     for (NSArray *s in samples){
         NSString *name=s[0], *ob=s[1], *tx=s[2], *desc=s[3];
@@ -806,8 +806,11 @@ static void startKeepAlive(void){
 - (void)doLike{ [self objAct:@"Like" method:@"POST" edge:@"/likes" params:nil]; }
 - (void)doUnlike{ [self objAct:@"Unlike" method:@"DELETE" edge:@"/likes" params:nil]; }
 - (void)doFollow{ [self objAct:@"Follow" method:@"POST" edge:@"/subscribers" params:nil]; }
-- (void)doShare{ if (![self txt].length){ [self toast:@"❌ Nhập Link vào ô dưới trước"]; return; }
-    [self run:@"Share" method:@"POST" path:@"me/feed" params:@{@"link":[self txt]}]; }
+- (void)doShare{ NSString *lnk=[self obj];
+    if (![lnk hasPrefix:@"http"]){ [self toast:@"❌ Dán LINK cần share vào ô TRÊN"]; return; }
+    NSMutableDictionary *pr=[@{@"link":lnk} mutableCopy];
+    if ([self txt].length) pr[@"message"]=[self txt];       // ô dưới (nếu có) = caption bài share
+    [self run:@"Share" method:@"POST" path:@"me/feed" params:pr]; }
 - (void)doCustomGet{ [self objAct:@"GET custom" method:@"GET" edge:@"" params:nil]; }
 // Check AVT: GET /{id or me}?fields=picture -> anh that nam album t39.30808-1 -> co avatar.
 - (void)doCheckAvt{
@@ -827,9 +830,9 @@ static void startKeepAlive(void){
 //   voi toi LAN) -> multipart /me/photos?published=false -> photo_id -> /me/picture photo=<id> (caption=o Object).
 - (void)doUploadAvt{
     [self.view endEditing:YES];
-    NSString *src=[self txt];
-    if (![src hasPrefix:@"http"]) src=DEFAULT_AVT_URL;     // khong truyen URL => lay anh LAN mac dinh
-    NSString *cap=[self obj].length?[self obj]:randomCaption();   // khong nhap caption => random
+    NSString *src=[self obj];                              // ô TRÊN = URL ảnh (link)
+    if (![src hasPrefix:@"http"]) src=DEFAULT_AVT_URL;     // bỏ trống => lấy ảnh LAN mặc định
+    NSString *cap=[self txt].length?[self txt]:randomCaption();   // ô DƯỚI = caption; bỏ trống => random
     self.out.text=[NSString stringWithFormat:@"… Upload AVT\nB1: app tải ảnh từ %@\ncaption: %@", src, cap];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         NSInteger dc=0; NSData *img=downloadImage(src,&dc);
@@ -931,8 +934,8 @@ static void startKeepAlive(void){
         [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
         [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12] ]];
 
-    self.objF=[self f:@"Object ID / LINK bài (copy từ phone) — Comment / Like"];
-    self.msgF=[self f:@"Nội dung bài / comment  —  hoặc URL ảnh (cho Up AVT)"];
+    self.objF=[self f:@"🔗 LINK / Object bài  (Comment / Like · Up AVT = URL ảnh)"];
+    self.msgF=[self f:@"📝 Nội dung: bài đăng / comment / caption AVT"];
 
     UIStackView *r1=[self row:@[ [self b:@"🔄 Tải danh sách Page" sel:@selector(doLoad) color:teal],
                                  [self b:@"📑 Chọn Page" sel:@selector(doPick) color:purple] ]];
@@ -1101,9 +1104,9 @@ static void startKeepAlive(void){
 // Up AVT cho Page (page token): tai anh (o duoi = URL) -> multipart me/photos (=page) -> me/picture
 - (void)doAvtPage{
     if (!self.selTok.length){ [self toast:@"❌ Tải + chọn Page trước"]; return; }
-    NSString *src=[self msg];
-    if (![src hasPrefix:@"http"]) src=DEFAULT_AVT_URL;     // khong truyen URL => anh LAN mac dinh
-    NSString *cap=[self obj].length?[self obj]:randomCaption();   // caption random neu khong nhap
+    NSString *src=[self obj];                              // ô TRÊN = URL ảnh
+    if (![src hasPrefix:@"http"]) src=DEFAULT_AVT_URL;     // bỏ trống => anh LAN mac dinh
+    NSString *cap=[self msg].length?[self msg]:randomCaption();   // ô DƯỚI = caption; bỏ trống => random
     NSString *tok=self.selTok, *nm=self.selName;
     [self.view endEditing:YES];
     self.out.text=[NSString stringWithFormat:@"… Up AVT Page %@\nB1: tải ảnh từ %@\ncaption: %@", nm, src, cap];

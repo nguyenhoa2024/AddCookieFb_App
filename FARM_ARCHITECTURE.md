@@ -62,7 +62,7 @@
 | Verify react | `GET /{obj}?fields=reactions.summary(true).limit(0)` → `summary.viewer_reaction` | |
 | Gỡ like/react | `DELETE /{obj}/likes` | DELETE /reactions = Unsupported |
 | Follow | `POST /{uid}/subscribers` | verify `GET /me/subscribedto`; target phải bật follow |
-| **Vào nhóm** | `POST /{group_id}/members` body `member=<uid acc>` → `true` | LIVE 2026-12-03. group mở=vào luôn; group cần duyệt=gửi yêu cầu (vẫn trả `true`, `/me/groups` chưa hiện tới khi admin duyệt). `uid`=`M.uid()` (lấy từ `/me`). gid PHẢI là ID số — link `/share/g/<token>` resolve qua redirect → `fb://group/?id=`. Sai param (uid=/rỗng) → `#194 Requires param: member`. Legacy `groups.join` → `#2500` không tồn tại |
+| **Vào nhóm** | `POST /{group_id}/members` body `member=<uid acc>` → `true` | LIVE 2026-12-03. group mở=vào luôn; group cần duyệt=gửi yêu cầu (vẫn trả `true`, `/me/groups` chưa hiện tới khi admin duyệt). `uid`=`M.uid()` (lấy từ `/me`). **`M.join_group` TỰ RESOLVE input** (id số / link web / link phone `m.facebook` / `/share/g/` / vanity / `fb://group`) → id số qua `M.resolve_group`: link share/vanity GET body (UA browser) bắt `fb://group/?id=<số>` (web + phone trả cùng trang ~5KB, test LIVE cả 6 dạng). Sai param (uid=/rỗng) → `#194 Requires param: member`. Legacy `groups.join` → `#2500` không tồn tại |
 | Rời nhóm | `DELETE /{group_id}/members/{uid}` | đối xứng join |
 | Share link | `POST /me/feed` body `link=` | |
 | Post status | `POST /me/feed` body `message=` | |

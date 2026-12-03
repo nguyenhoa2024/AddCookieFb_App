@@ -12,6 +12,7 @@ local VS_URL     = "http://127.0.0.1:8080/"
 local CNT_FILE   = "/var/mobile/Media/1ferver/lua/scripts/fb_api_count.txt"
 local TIMEOUT    = 15
 local FB_AV, FB_BV = "588.1.0.66.71", "1119078847"
+local BROWSER_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1"
 
 M.min_delay, M.max_delay = 2, 6   -- giay/hanh dong (0,0 = tat)
 M.daily_cap = 0                   -- 0 = khong gioi han
@@ -233,18 +234,38 @@ function M.uid(force)
   if type(r) == "table" and r.id then _uid = r.id end
   return _uid
 end
+-- Resolve input bat ky -> GROUP ID so. Nhan: id so / link web / link phone (m.facebook) / /share/g/ / vanity / fb://group.
+--   link phone va web tra CUNG trang (5KB) chua fb://group/?id=<so> -> lay thang (test LIVE 2026-12-03 ca 6 dang).
+function M.resolve_group(x)
+  if type(x) ~= "string" then return nil end
+  x = x:gsub("%s+", "")
+  if x == "" then return nil end
+  if x:match("^%d+$") then return x end                       -- da la id so
+  local id = x:match("group/?%?id=(%d+)") or x:match("groups/(%d+)")
+  if id then return id end                                    -- id so co san trong URL
+  local code, body = _hget(x, { ["User-Agent"] = BROWSER_UA })  -- share/vanity (web hay phone): GET body
+  if code == 200 and type(body) == "string" then
+    id = body:match("fb://group/%?id=(%d+)") or body:match("groups/(%d+)")
+    if id then return id end
+  end
+  return nil
+end
 -- Vao nhom: POST /{gid}/members member=<uid> -> true (LIVE 2026-12-03).
 --   group MO -> vao luon; group CAN DUYET -> true = da gui yeu cau (pending admin), /me/groups chua hien.
---   gid PHAI la GROUP ID so; link /share/g/<token> phai resolve ra id so truoc (redirect -> fb://group/?id=).
+--   gid: id so / link web / link phone / share link / vanity -> tu resolve ve id so (M.resolve_group).
 function M.join_group(gid, uid)
+  local g = M.resolve_group(gid)
+  if not g then return { error = { message = "resolve_group_fail: " .. tostring(gid), type = "FBAPI" } } end
   uid = uid or M.uid()
   if not uid then return { error = { message = "no_uid", type = "FBAPI" } } end
-  return _call("POST", "/" .. gid .. "/members", { member = uid })
+  return _call("POST", "/" .. g .. "/members", { member = uid })
 end
 function M.leave_group(gid, uid)
+  local g = M.resolve_group(gid)
+  if not g then return { error = { message = "resolve_group_fail: " .. tostring(gid), type = "FBAPI" } } end
   uid = uid or M.uid()
   if not uid then return { error = { message = "no_uid", type = "FBAPI" } } end
-  return _call("DELETE", "/" .. gid .. "/members/" .. uid, nil)
+  return _call("DELETE", "/" .. g .. "/members/" .. uid, nil)
 end
 
 -- ===== REPLY / REACT COMMENT (cung endpoint, truyen comment id) =====

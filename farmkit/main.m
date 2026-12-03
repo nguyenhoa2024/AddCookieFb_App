@@ -217,6 +217,38 @@ static NSString *fbCall(NSString *method, NSString *path, NSDictionary *params, 
     return out;
 }
 
+// Regex: tra capture group 1 cua match dau tien (nil neu khong khop).
+static NSString *firstGroup(NSString *s, NSString *pat){
+    if (!s.length) return nil;
+    NSRegularExpression *re=[NSRegularExpression regularExpressionWithPattern:pat options:0 error:nil];
+    NSTextCheckingResult *m=[re firstMatchInString:s options:0 range:NSMakeRange(0,s.length)];
+    if (m && m.numberOfRanges>1){ NSRange r=[m rangeAtIndex:1]; if (r.location!=NSNotFound) return [s substringWithRange:r]; }
+    return nil;
+}
+// Resolve input bat ky -> GROUP ID so. Nhan: id so / link web / link phone (m.facebook) / /share/g/ / vanity / fb://group.
+// link phone va web tra CUNG trang (~5KB) chua fb://group/?id=<so> (test LIVE 2026-12-03 ca 6 dang).
+static NSString *resolveGroupId(NSString *x){
+    if (!x.length) return nil;
+    x=[x stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!x.length) return nil;
+    if ([x rangeOfString:@"^[0-9]+$" options:NSRegularExpressionSearch].location!=NSNotFound) return x;  // da la id so
+    NSString *i1=firstGroup(x,@"group/?\\?id=([0-9]+)"); if (i1) return i1;                               // fb://group/?id=
+    NSString *i2=firstGroup(x,@"groups/([0-9]+)");       if (i2) return i2;                               // /groups/<so>
+    NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:x]];                // share/vanity: GET body
+    req.timeoutInterval=20;
+    [req setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1" forHTTPHeaderField:@"User-Agent"];
+    dispatch_semaphore_t sem=dispatch_semaphore_create(0);
+    __block NSString *b=@"";
+    NSURLSessionDataTask *t=[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data,NSURLResponse *resp,NSError *err){
+        if (data) b=[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"";
+        dispatch_semaphore_signal(sem);
+    }];
+    [t resume];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW,(int64_t)25*NSEC_PER_SEC));
+    NSString *i3=firstGroup(b,@"fb://group/\\?id=([0-9]+)"); if (i3) return i3;
+    return firstGroup(b,@"groups/([0-9]+)");
+}
+
 // ============================================================================
 // PHAN 3: HTTP server 127.0.0.1:9090 (JSON) + audio keepalive (port RIENG, tranh dung 46980 cua tweak cu)
 // ============================================================================
@@ -461,7 +493,7 @@ static void startKeepAlive(void){
         @[@"React LOVE",                @"POST_ID",                 @"",                 @"POST  {obj}/reactions type=LOVE   → bam nut 'LOVE'"],
         @[@"Like 1 bai",                @"POST_ID",                 @"",                 @"POST  {obj}/likes   → bam 'Like'"],
         @[@"Follow user",               @"UID",                     @"",                 @"POST  {uid}/subscribers   → bam 'Follow'"],
-        @[@"Vao nhom (join)",           @"GROUP_ID",                @"",                 @"POST  {GROUP_ID}/members member=uid   → bam 'Join nhom' (group can duyet = gui yeu cau, tra true)"],
+        @[@"Vao nhom (join)",           @"https://www.facebook.com/share/g/XXXX/", @"",   @"Object = ID so HOAC link (web/phone/share/vanity) → bam 'Join nhom' (tu resolve ra id; group can duyet = gui yeu cau, tra true)"],
         @[@"Share link len tuong",      @"",   @"https://www.facebook.com/reel/123",     @"POST  me/feed link=...   → bam 'Share'"],
     ];
     for (NSArray *s in samples){
@@ -485,14 +517,28 @@ static void startKeepAlive(void){
 - (void)doShare{ [self run:@"Share" method:@"POST" path:@"me/feed" params:@{@"link":[self txt]}]; }
 - (void)doCustomGet{ [self run:@"GET custom" method:@"GET" path:[self obj] params:nil]; }
 // Vao nhom: POST {GROUP_ID}/members member=<uid cua chinh acc>. group mo = vao luon; group can duyet = gui yeu cau (true).
+// Object nhan ID so HOAC link (web/phone/share/vanity) -> tu resolve ra id so (resolveGroupId) tren background.
 - (void)doJoinGroup{
+    [self.view endEditing:YES];
     NSString *uid=cuserFromCookie(gCookie);
     if (!uid.length){ refreshToken(); uid=cuserFromCookie(gCookie); }
     if (!uid.length){ [self toast:@"❌ Chua co uid (cookie c_user). FB da dang nhap chua?"]; return; }
-    NSString *gid=[self obj];
-    if (!gid.length){ [self toast:@"❌ Nhap GROUP ID (so) vao o Object"]; return; }
-    [self run:[NSString stringWithFormat:@"Join nhom member=%@",uid] method:@"POST"
-        path:[NSString stringWithFormat:@"%@/members",gid] params:@{@"member":uid}];
+    NSString *in=[self obj];
+    if (!in.length){ [self toast:@"❌ Nhap GROUP ID / link nhom vao o Object"]; return; }
+    self.out.text=[NSString stringWithFormat:@"… Join nhom\nresolve: %@", in];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        NSString *gid=resolveGroupId(in);
+        if (!gid.length){
+            dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Join nhom\n❌ Khong resolve duoc GROUP ID tu:\n%@", in]; });
+            return;
+        }
+        NSString *path=[NSString stringWithFormat:@"%@/members",gid];
+        NSInteger code=0; NSString *res=fbCall(@"POST",path,@{@"member":uid},&code);
+        if (res.length>4000) res=[res substringToIndex:4000];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.out.text=[NSString stringWithFormat:@"Join nhom (gid=%@, member=%@)\nPOST %@\n\n[HTTP %ld]\n%@", gid, uid, path, (long)code, res];
+        });
+    });
 }
 - (void)react:(NSString *)type{ [self run:[@"React " stringByAppendingString:type] method:@"POST" path:[NSString stringWithFormat:@"%@/reactions",[self obj]] params:@{@"type":type}]; }
 - (void)rLike{ [self react:@"LIKE"]; }

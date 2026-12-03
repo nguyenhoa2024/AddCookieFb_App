@@ -1,0 +1,69 @@
+name: Build FBFarmKit (tipa + deb)
+# App RIENG build MOI: trich cookie|token + goi API FB native + UI test tay + server 46980.
+# Ra .tipa (nojb/TrollStore) BAT BUOC; .deb (jb) best-effort (khong fail build neu loi).
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'farmkit/**'
+      - '.github/workflows/farmkit.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Theos
+        uses: Randomblock1/theos-action@v1
+      - name: Build app
+        run: |
+          set -eo pipefail
+          sudo curl -fsSL https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64 -o /usr/local/bin/ldid && sudo chmod +x /usr/local/bin/ldid || true
+          if ! command -v ldid >/dev/null; then L=$(find "$THEOS" -name 'ldid*' -type f 2>/dev/null | head -1); [ -n "$L" ] && sudo ln -sf "$L" /usr/local/bin/ldid; fi
+          echo "ldid: $(command -v ldid || echo MISSING)"
+          ( cd farmkit && make clean || true && make )
+          APP="$(find farmkit/.theos -maxdepth 4 -name 'FBFarmKit.app' -type d 2>/dev/null | head -1)"
+          echo "APP=$APP"
+          [ -n "$APP" ] || { echo "khong thay FBFarmKit.app"; find farmkit/.theos -maxdepth 4 -name '*.app' 2>/dev/null; exit 1; }
+          BUILD="${{ github.run_number }}"
+          # chuan hoa .app: Info.plist + icon + version + PkgInfo + ky entitlements
+          cp farmkit/Resources/Info.plist "$APP/Info.plist"
+          cp farmkit/Resources/AppIcon60x60@2x.png farmkit/Resources/AppIcon60x60@3x.png "$APP/" 2>/dev/null || true
+          sed -i "s#<string>1.0</string>#<string>1.0.$BUILD</string>#g" "$APP/Info.plist"
+          printf 'APPL????' > "$APP/PkgInfo"
+          ldid "-Sfarmkit/FBFarmKit.entitlements" "$APP/FBFarmKit"
+          echo "== entitlements ==" && ldid -e "$APP/FBFarmKit" || true
+          echo "== app ==" && ls -la "$APP"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+      - name: Pack .tipa (nojb)
+        run: |
+          set -eo pipefail
+          rm -rf Payload && mkdir Payload && cp -r "$APP" Payload/
+          mkdir -p out && (zip -qr out/FB_FarmKit.tipa Payload)
+          ls -l out
+      - name: Pack .deb (jb, best-effort)
+        run: |
+          set +e
+          BUILD="${{ github.run_number }}"
+          rm -rf _deb && mkdir -p _deb/var/jb/Applications _deb/DEBIAN
+          cp -r "$APP" _deb/var/jb/Applications/
+          sed "s/^Version:.*/Version: 1.0.$BUILD/" farmkit/control > _deb/DEBIAN/control
+          dpkg-deb -Zxz -b _deb out/FBFarmKit.deb && echo "deb OK" || echo "deb FAILED (bo qua)"
+          ls -l out || true
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: farmkit
+          name: FB FarmKit (token + API tester + UI)
+          body: |
+            App RIENG (build moi, khong dung FBTokenExport/FBTokenReader cu).
+            - Trich cookie|token thang tu container FB.
+            - Goi API FB native (comment/like/react/follow/share/me/custom) + UI test tay.
+            - Serve HTTP 127.0.0.1:46980 (JSON) + audio keepalive -> lua farm van xai duoc.
+            Cai nojb: tai FB_FarmKit.tipa -> mo bang TrollStore.
+            Cai jb (neu co .deb): dpkg -i / Sileo.
+          files: |
+            out/FB_FarmKit.tipa
+            out/FBFarmKit.deb
+          fail_on_unmatched_files: false

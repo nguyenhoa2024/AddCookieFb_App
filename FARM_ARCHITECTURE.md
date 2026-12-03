@@ -9,6 +9,7 @@
 | **FBTokenExport** (deb) | jb (roothide) | `fbexport/Tweak.xm` | Inject vào `com.facebook.Facebook`, serve token qua HTTP localhost |
 | **FBTokenReader** (tipa) | nojb (TrollStore) | `tipareader/main.m` | App standalone, đọc cookie+token từ file/keychain container FB, serve HTTP localhost (+ audio keepalive) |
 | **fb_api_interact** (lua) | cả 2 | `lua/fb_api_interact.lua` | Lấy token từ HTTP localhost → gọi Graph REST API (comment/like/react/follow/share/post/delete...) |
+| **FBFarmKit** (app mới) | tipa (nojb) + deb (jb) | `farmkit/` | App RIÊNG: token + gọi API FB native + **UI test tay** + serve 46980. Xem §6b |
 
 **Luật quan trọng:** 1 máy chỉ là jb **hoặc** nojb → deb và tipa **không bao giờ cùng chạy 1 máy** → dùng **chung port 46980** an toàn, lua chỉ cần 1 URL.
 
@@ -80,6 +81,19 @@ Chi tiết + log test LIVE: [`lua/REACTION_API_FINDINGS.md`](lua/REACTION_API_FI
 - **Thêm API FB:** chỉ sửa `lua/fb_api_interact.lua` (không đụng native) — thêm hàm dùng `_call(method, path, params)`.
 - **Token die nhanh:** không phải lỗi endpoint — session FB bị giết do hành vi lạ; giãn nhịp, khớp IP/UA, re-login.
 - **nojb 46980 không trả:** tipa chưa mở lần nào (keepalive chưa kích hoạt) → `app.run("com.hoaqn.fbtokenreader")` rồi chờ ~6s.
+
+## 6b. FBFarmKit — app RIÊNG build mới (token + API FB native + UI test tay)
+
+Thư mục `farmkit/` = app standalone **tách biệt**, KHÔNG đụng FBTokenExport (deb cũ) / FBTokenReader (tipa cũ). Gom 3 thứ trong 1:
+1. **Trích cookie|token** thẳng từ container FB (copy logic đã test của FBTokenReader: `readCookies` binarycookies + `keychainToken` + `fileToken`).
+2. **Gọi API FB native** (`fbCall(method,path,params)`) — host `b-graph.facebook.com`, header `Authorization: OAuth <token>` + UA app FB (HWMachine+iOS từ `uname`/UIDevice). Dùng `NSURLSession` + semaphore (đồng bộ trên background thread).
+3. **UI test tay** (`VC`): ô Object ID/UID + ô Text/Link; hàng nút reaction `LIKE/LOVE/HAHA/WOW/SAD/ANGRY`; nút `Comment/Like/Unlike/Follow/Share/GET me/Lam moi token/GET custom`; `UITextView` in request + `[HTTP code]` + response. Bấm nút → gọi API nền → hiện kết quả ngay.
+4. Vẫn **serve `127.0.0.1:46980`** (JSON) + **audio keepalive** → thay thế được FBTokenReader làm token provider cho lua farm (chạy 1 trong 2, đừng cùng lúc).
+
+- Bundle id `com.hoaqn.fbfarmkit`, display name **FB FarmKit**. Entitlements = `farmkit/FBFarmKit.entitlements` (keychain-access-groups giả `T84QZS65DQ.platformFamily`).
+- **CI** `.github/workflows/farmkit.yml` (push `farmkit/**`): Theos build → ldid ký → **`FB_FarmKit.tipa`** (nojb, bắt buộc) + **`FBFarmKit.deb`** (jb, best-effort, cài `/var/jb/Applications`) → release tag **`farmkit`**. Version `1.0.<run_number>`.
+- **Thêm API test nút mới:** chỉ thêm 1 `- (void)doX{ [self run:...]; }` + 1 nút trong `viewDidLoad` của `farmkit/main.m`. Thêm field payload: sửa `fbCall`/`urlenc`.
+- **Giới hạn:** reaction giàu + group-post vẫn chặn ở quyền acc (như lua). UA chưa lấy từ VietSpoof (hardcode FBAV 588) — muốn khớp tuyệt đối thì bổ sung GET `127.0.0.1:8080`.
 
 ## 7. Giới hạn đã biết
 - nojb không cài được LaunchDaemon (SSV) → không auto-boot; chỉ audio keepalive (phải mở tay 1 lần sau reboot).

@@ -505,26 +505,33 @@ static void startKeepAlive(void){
     UIStackView *logbar=[[UIStackView alloc] initWithArrangedSubviews:@[logtt,[UIView new],bcopy,bclear,bfull]];
     logbar.axis=UILayoutConstraintAxisHorizontal; logbar.spacing=6; logbar.alignment=UIStackViewAlignmentCenter;
 
-    self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
+    self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES; self.out.scrollEnabled=NO;
     self.out.font=[UIFont monospacedSystemFontOfSize:11.5 weight:UIFontWeightRegular];
     self.out.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1]; self.out.textColor=[UIColor colorWithWhite:0.92 alpha:1];
     self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
+    [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:130].active=YES;
 
+    // Tất cả nội dung nằm trong 1 stack dọc, bọc UIScrollView => màn nhỏ (SE/6S) cuộn được,
+    // thanh Token/Cookie luôn hiện (không bị Auto Layout ép khuất khi tràn màn).
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[
-        head, card, tokRow, self.objField, self.textField, rhead, reacts, ahead, acts1, acts2, acts3, acts4, logbar ]];
+        head, card, tokRow, self.objField, self.textField, rhead, reacts, ahead, acts1, acts2, acts3, acts4, logbar, self.out ]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=8;
-    v.translatesAutoresizingMaskIntoConstraints=NO; self.out.translatesAutoresizingMaskIntoConstraints=NO;
-    [self.view addSubview:v]; [self.view addSubview:self.out];
-    UILayoutGuide *g=self.view.safeAreaLayoutGuide;
+    v.translatesAutoresizingMaskIntoConstraints=NO;
+    UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
+    sc.backgroundColor=[UIColor clearColor]; sc.showsVerticalScrollIndicator=YES;
+    sc.keyboardDismissMode=UIScrollViewKeyboardDismissModeInteractive; sc.alwaysBounceVertical=YES;
+    [sc addSubview:v]; [self.view addSubview:sc];
+    UILayoutGuide *g=self.view.safeAreaLayoutGuide, *cg=sc.contentLayoutGuide, *fg=sc.frameLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [v.topAnchor constraintEqualToAnchor:g.topAnchor constant:8],
-        [v.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:10],
-        [v.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-10],
-        [self.out.topAnchor constraintEqualToAnchor:v.bottomAnchor constant:6],
-        [self.out.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:10],
-        [self.out.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-10],
-        [self.out.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-8],
-        [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:120],
+        [sc.topAnchor constraintEqualToAnchor:g.topAnchor constant:6],
+        [sc.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
+        [sc.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
+        [sc.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
+        [v.topAnchor constraintEqualToAnchor:cg.topAnchor constant:4],
+        [v.bottomAnchor constraintEqualToAnchor:cg.bottomAnchor constant:-10],
+        [v.leadingAnchor constraintEqualToAnchor:cg.leadingAnchor constant:10],
+        [v.trailingAnchor constraintEqualToAnchor:cg.trailingAnchor constant:-10],
+        [v.widthAnchor constraintEqualToAnchor:fg.widthAnchor constant:-20],
     ]];
     [self doRefresh];
 }
@@ -858,25 +865,30 @@ static void startKeepAlive(void){
                                  [self b:@"☁️ Up AVT Page" sel:@selector(doAvtPage) color:green],
                                  [self b:@"</> GET custom" sel:@selector(doCustom) color:gray] ]];
 
-    self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
+    self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES; self.out.scrollEnabled=NO;
     self.out.font=[UIFont monospacedSystemFontOfSize:11.5 weight:UIFontWeightRegular];
     self.out.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1]; self.out.textColor=[UIColor colorWithWhite:0.92 alpha:1];
     self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
+    [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:150].active=YES;
 
-    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.objF,self.msgF,r1,r2,r3,r4]];
+    // Bọc UIScrollView => màn nhỏ (SE/6S) cuộn được, thanh trạng thái Page luôn hiện.
+    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.objF,self.msgF,r1,r2,r3,r4,self.out]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=9;
-    v.translatesAutoresizingMaskIntoConstraints=NO; self.out.translatesAutoresizingMaskIntoConstraints=NO;
-    [self.view addSubview:v]; [self.view addSubview:self.out];
-    UILayoutGuide *g=self.view.safeAreaLayoutGuide;
+    v.translatesAutoresizingMaskIntoConstraints=NO;
+    UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
+    sc.backgroundColor=[UIColor clearColor]; sc.keyboardDismissMode=UIScrollViewKeyboardDismissModeInteractive; sc.alwaysBounceVertical=YES;
+    [sc addSubview:v]; [self.view addSubview:sc];
+    UILayoutGuide *g=self.view.safeAreaLayoutGuide, *cg=sc.contentLayoutGuide, *fg=sc.frameLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [v.topAnchor constraintEqualToAnchor:g.topAnchor constant:10],
-        [v.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:10],
-        [v.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-10],
-        [self.out.topAnchor constraintEqualToAnchor:v.bottomAnchor constant:8],
-        [self.out.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:10],
-        [self.out.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-10],
-        [self.out.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-8],
-        [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:160] ]];
+        [sc.topAnchor constraintEqualToAnchor:g.topAnchor constant:8],
+        [sc.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
+        [sc.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
+        [sc.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
+        [v.topAnchor constraintEqualToAnchor:cg.topAnchor constant:2],
+        [v.bottomAnchor constraintEqualToAnchor:cg.bottomAnchor constant:-10],
+        [v.leadingAnchor constraintEqualToAnchor:cg.leadingAnchor constant:10],
+        [v.trailingAnchor constraintEqualToAnchor:cg.trailingAnchor constant:-10],
+        [v.widthAnchor constraintEqualToAnchor:fg.widthAnchor constant:-20] ]];
     [self showStatus];
     self.out.text=@"Bấm '🔄 Tải danh sách Page' để lấy các page acc đang quản trị.\nSau đó mọi thao tác sẽ dùng PAGE TOKEN (đăng với tư cách page).";
 }

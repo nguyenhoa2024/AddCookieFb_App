@@ -370,6 +370,7 @@ static void startKeepAlive(void){
         [self btn:@"GET /me" sel:@selector(doMe)    color:purple],
     ]];
     UIStackView *acts3=[self row:@[
+        [self btn:@"Join nhom" sel:@selector(doJoinGroup) color:green],
         [self btn:@"📖 API mau" sel:@selector(doSamples) color:orange],
         [self btn:@"GET custom" sel:@selector(doCustomGet) color:gray],
     ]];
@@ -460,6 +461,7 @@ static void startKeepAlive(void){
         @[@"React LOVE",                @"POST_ID",                 @"",                 @"POST  {obj}/reactions type=LOVE   → bam nut 'LOVE'"],
         @[@"Like 1 bai",                @"POST_ID",                 @"",                 @"POST  {obj}/likes   → bam 'Like'"],
         @[@"Follow user",               @"UID",                     @"",                 @"POST  {uid}/subscribers   → bam 'Follow'"],
+        @[@"Vao nhom (join)",           @"GROUP_ID",                @"",                 @"POST  {GROUP_ID}/members member=uid   → bam 'Join nhom' (group can duyet = gui yeu cau, tra true)"],
         @[@"Share link len tuong",      @"",   @"https://www.facebook.com/reel/123",     @"POST  me/feed link=...   → bam 'Share'"],
     ];
     for (NSArray *s in samples){
@@ -482,6 +484,16 @@ static void startKeepAlive(void){
 - (void)doFollow{ [self run:@"Follow" method:@"POST" path:[NSString stringWithFormat:@"%@/subscribers",[self obj]] params:nil]; }
 - (void)doShare{ [self run:@"Share" method:@"POST" path:@"me/feed" params:@{@"link":[self txt]}]; }
 - (void)doCustomGet{ [self run:@"GET custom" method:@"GET" path:[self obj] params:nil]; }
+// Vao nhom: POST {GROUP_ID}/members member=<uid cua chinh acc>. group mo = vao luon; group can duyet = gui yeu cau (true).
+- (void)doJoinGroup{
+    NSString *uid=cuserFromCookie(gCookie);
+    if (!uid.length){ refreshToken(); uid=cuserFromCookie(gCookie); }
+    if (!uid.length){ [self toast:@"❌ Chua co uid (cookie c_user). FB da dang nhap chua?"]; return; }
+    NSString *gid=[self obj];
+    if (!gid.length){ [self toast:@"❌ Nhap GROUP ID (so) vao o Object"]; return; }
+    [self run:[NSString stringWithFormat:@"Join nhom member=%@",uid] method:@"POST"
+        path:[NSString stringWithFormat:@"%@/members",gid] params:@{@"member":uid}];
+}
 - (void)react:(NSString *)type{ [self run:[@"React " stringByAppendingString:type] method:@"POST" path:[NSString stringWithFormat:@"%@/reactions",[self obj]] params:@{@"type":type}]; }
 - (void)rLike{ [self react:@"LIKE"]; }
 - (void)rLove{ [self react:@"LOVE"]; }

@@ -13,7 +13,7 @@
 | **FBFarmKit** (app mới) ⭐ | nojb (.tipa) + jb (.deb) | `farmkit/` | **KHUYÊN DÙNG.** App RIÊNG: token + gọi API FB native + **UI test tay** + serve **9090 JSON** + keepalive. Xem §6b |
 | **FBTokenExport** (deb, cũ) | jb (roothide) | `fbexport/Tweak.xm` | Inject `com.facebook.Facebook`, serve **text `cookie|token` @46980** (nguyên gốc, không đụng) |
 | **FBTokenReader** (tipa, cũ) | nojb (TrollStore) | `tipareader/main.m` | App standalone, serve **JSON @46981** + keepalive (nguyên gốc, không đụng) |
-| **fb_api_interact** (lua) | cả 2 | `lua/fb_api_interact.lua` | Lấy token từ HTTP localhost → gọi Graph REST API (comment/like/react/follow/share/post/delete...) |
+| **fb_api_interact** (lua) | cả 2 | `lua/fb_api_interact.lua` | Lấy token từ HTTP localhost → gọi Graph REST API (comment/like/react/follow/share/post/delete/join-group...) |
 
 **Luật quan trọng:** FBFarmKit nằm **port RIÊNG 9090** → trên jb có thể chạy chung máy với deb cũ (46980) mà không đụng port. Lua thử lần lượt 9090 → 46980 → 46981 nên gặp provider nào cũng ăn.
 
@@ -62,6 +62,8 @@
 | Verify react | `GET /{obj}?fields=reactions.summary(true).limit(0)` → `summary.viewer_reaction` | |
 | Gỡ like/react | `DELETE /{obj}/likes` | DELETE /reactions = Unsupported |
 | Follow | `POST /{uid}/subscribers` | verify `GET /me/subscribedto`; target phải bật follow |
+| **Vào nhóm** | `POST /{group_id}/members` body `member=<uid acc>` → `true` | LIVE 2026-12-03. group mở=vào luôn; group cần duyệt=gửi yêu cầu (vẫn trả `true`, `/me/groups` chưa hiện tới khi admin duyệt). `uid`=`M.uid()` (lấy từ `/me`). gid PHẢI là ID số — link `/share/g/<token>` resolve qua redirect → `fb://group/?id=`. Sai param (uid=/rỗng) → `#194 Requires param: member`. Legacy `groups.join` → `#2500` không tồn tại |
+| Rời nhóm | `DELETE /{group_id}/members/{uid}` | đối xứng join |
 | Share link | `POST /me/feed` body `link=` | |
 | Post status | `POST /me/feed` body `message=` | |
 | Xoá | `DELETE /{id}` | |
@@ -93,7 +95,7 @@ Chi tiết + log test LIVE: [`lua/REACTION_API_FINDINGS.md`](lua/REACTION_API_FI
 Thư mục `farmkit/` = app standalone **tách biệt**, KHÔNG đụng FBTokenExport (deb cũ) / FBTokenReader (tipa cũ). Gom 3 thứ trong 1:
 1. **Trích cookie|token** thẳng từ container FB (copy logic đã test của FBTokenReader: `readCookies` binarycookies + `keychainToken` + `fileToken`).
 2. **Gọi API FB native** (`fbCall(method,path,params)`) — host `b-graph.facebook.com`, header `Authorization: OAuth <token>` + UA app FB (HWMachine+iOS từ `uname`/UIDevice). Dùng `NSURLSession` + semaphore (đồng bộ trên background thread).
-3. **UI test tay** (`VC`, đã làm đẹp): header + **status card** (token/cookie/port), nút **📋 Copy cookie|token** (clipboard) + **🔄 Lam moi**; ô Object ID/UID + ô Text/Link; hàng reaction `LIKE/LOVE/HAHA/WOW/SAD/ANGRY`; nút `Comment/Like/Unlike/Follow/Share/GET me`; nút **📖 API mẫu** (action sheet ~11 ví dụ, chọn là tự điền sẵn ô + in mô tả) + `GET custom`; `UITextView` (selectable, in request + `[HTTP code]` + response) + toast. Bấm nút → gọi API nền → hiện kết quả.
+3. **UI test tay** (`VC`, đã làm đẹp): header + **status card** (token/cookie/port), nút **📋 Copy cookie|token** (clipboard) + **🔄 Lam moi**; ô Object ID/UID + ô Text/Link; hàng reaction `LIKE/LOVE/HAHA/WOW/SAD/ANGRY`; nút `Comment/Like/Unlike/Follow/Share/GET me/Join nhom`; nút **📖 API mẫu** (action sheet ~11 ví dụ, chọn là tự điền sẵn ô + in mô tả) + `GET custom`; `UITextView` (selectable, in request + `[HTTP code]` + response) + toast. Bấm nút → gọi API nền → hiện kết quả.
 4. Vẫn **serve `127.0.0.1:9090`** (JSON) + **audio keepalive** → token provider cho lua farm (port RIÊNG 9090, không đụng 46980 của deb cũ).
 
 - Bundle id `com.hoaqn.fbfarmkit`, display name **FB FarmKit**. Entitlements = `farmkit/FBFarmKit.entitlements` (keychain-access-groups giả `T84QZS65DQ.platformFamily`).

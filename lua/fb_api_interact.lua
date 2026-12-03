@@ -224,6 +224,29 @@ function M.views(id)        return _call("GET", "/v19.0/" .. id, { fields = "id,
 function M.follow(id)    return _call("POST",  "/" .. id .. "/subscribers", { format = "json" }) end
 function M.unfollow(id)  return _call("DELETE","/" .. id .. "/subscribers", nil) end
 
+-- ===== GROUP (vao / roi nhom) =====
+-- uid cua CHINH acc (token owner); cache 1 lan chay (lay tu /me).
+local _uid
+function M.uid(force)
+  if (not force) and _uid then return _uid end
+  local r = M.me()
+  if type(r) == "table" and r.id then _uid = r.id end
+  return _uid
+end
+-- Vao nhom: POST /{gid}/members member=<uid> -> true (LIVE 2026-12-03).
+--   group MO -> vao luon; group CAN DUYET -> true = da gui yeu cau (pending admin), /me/groups chua hien.
+--   gid PHAI la GROUP ID so; link /share/g/<token> phai resolve ra id so truoc (redirect -> fb://group/?id=).
+function M.join_group(gid, uid)
+  uid = uid or M.uid()
+  if not uid then return { error = { message = "no_uid", type = "FBAPI" } } end
+  return _call("POST", "/" .. gid .. "/members", { member = uid })
+end
+function M.leave_group(gid, uid)
+  uid = uid or M.uid()
+  if not uid then return { error = { message = "no_uid", type = "FBAPI" } } end
+  return _call("DELETE", "/" .. gid .. "/members/" .. uid, nil)
+end
+
 -- ===== REPLY / REACT COMMENT (cung endpoint, truyen comment id) =====
 function M.react_cmt(cmt, t) return M.react(cmt, t) end
 

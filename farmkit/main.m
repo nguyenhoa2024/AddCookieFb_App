@@ -318,6 +318,16 @@ static NSString *resolveObject(NSString *x){
     NSString *r2=extractObjectId([NSString stringWithFormat:@"%@\n%@", fin?:@"", body?:@""]);
     return r2?:x;                              // khong resolve duoc -> tra nguyen de user thay
 }
+// Chuan hoa id so TRAN -> {owner}_{post}. FB chi cho WRITE (like/comment/react) tren dang {owner}_{post};
+// id bai tran OK cho GET nhung 400 "does not exist/missing permissions" khi like/cmt (nhat la bai GROUP).
+// GET /{id}?fields=id tra id day du. Non-numeric (path/edge/custom) hoac da co "_" -> giu nguyen.
+static NSString *canonicalId(NSString *oid){
+    if (!oid.length) return oid;
+    if ([oid rangeOfString:@"_"].location!=NSNotFound) return oid;
+    if ([oid rangeOfString:@"^[0-9]+$" options:NSRegularExpressionSearch].location==NSNotFound) return oid;
+    NSString *b=fbCall(@"GET",[oid stringByAppendingString:@"?fields=id"],nil,NULL);
+    return firstGroup(b,@"\"id\"\\s*:\\s*\"([0-9]+_[0-9]+)\"")?:oid;
+}
 
 // Tai anh tu URL bang CHINH app (device-side) -> NSData. Chay ca URL LAN 192.168.* (device trong mang LAN)
 // LAN URL FB-fetch (url=) KHONG duoc vi FB fetch server-side; tai o app roi multipart moi vao duoc.
@@ -751,7 +761,7 @@ static void startKeepAlive(void){
     BOOL url=[raw hasPrefix:@"http"]||([raw rangeOfString:@"facebook.com"].location!=NSNotFound)||([raw rangeOfString:@"fb.watch"].location!=NSNotFound);
     self.out.text=[NSString stringWithFormat:@"… %@\nObject: %@%@", label, raw, url?@"\n(đang chuẩn hoá link…)":@""];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
-        NSString *o=resolveObject(raw);
+        NSString *o=canonicalId(resolveObject(raw));
         NSString *path=edge.length?[NSString stringWithFormat:@"%@%@",o,edge]:o;
         NSInteger code=0; NSString *res=fbCall(m,path,pr,&code);
         if (res.length>4000) res=[res substringToIndex:4000];
@@ -1082,9 +1092,9 @@ static void startKeepAlive(void){
     BOOL url=[raw hasPrefix:@"http"]||([raw rangeOfString:@"facebook.com"].location!=NSNotFound)||([raw rangeOfString:@"fb.watch"].location!=NSNotFound);
     self.out.text=[NSString stringWithFormat:@"… %@ (Page %@)\nObject: %@%@", label, nm, raw, url?@"\n(đang chuẩn hoá link…)":@""];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
-        NSString *o=resolveObject(raw);
+        gActToken=tok;   // ep page token TRUOC (resolveObject fetch cookie; canonicalId GET bang page token)
+        NSString *o=canonicalId(resolveObject(raw));
         NSString *path=edge.length?[NSString stringWithFormat:@"%@%@",o,edge]:o;
-        gActToken=tok;   // ep page token cho fbCall (resolveObject fetch bang cookie, khong doi token)
         NSInteger code=0; NSString *res=fbCall(m,path,pr,&code);
         if (res.length>4000) res=[res substringToIndex:4000];
         dispatch_async(dispatch_get_main_queue(), ^{

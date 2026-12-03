@@ -254,6 +254,57 @@ static NSString *resolveGroupId(NSString *x){
     return firstGroup(b,@"groups/([0-9]+)");
 }
 
+// GET 1 URL (browser UA + cookie FB neu co, de FB tra noi dung that thay vi tuong login)
+// -> body; *finalOut = URL CUOI sau redirect (share/p -> permalink that).
+static NSString *httpGetBody(NSString *url, NSString **finalOut){
+    NSURL *u=[NSURL URLWithString:url]; if (!u){ if (finalOut) *finalOut=url; return @""; }
+    NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:u]; req.timeoutInterval=20;
+    [req setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1" forHTTPHeaderField:@"User-Agent"];
+    if (gCookie.length) [req setValue:gCookie forHTTPHeaderField:@"Cookie"];
+    dispatch_semaphore_t sem=dispatch_semaphore_create(0);
+    __block NSString *b=@""; __block NSString *fin=url;
+    NSURLSessionDataTask *t=[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){
+        if (r.URL) fin=r.URL.absoluteString;
+        if (d) b=[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]?:@"";
+        dispatch_semaphore_signal(sem);
+    }];
+    [t resume];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW,(int64_t)25*NSEC_PER_SEC));
+    if (finalOut) *finalOut=fin;
+    return b;
+}
+// Chuan hoa Object: link bai copy tu phone (share/p, story.php, permalink, reel, watch, fb.watch, /posts/...)
+// -> ID Graph dung duoc. Khong phai URL -> giu nguyen (id so / {owner}_{post} / pfbid / path).
+static NSString *extractObjectId(NSString *s){
+    if (!s.length) return nil;
+    NSString *sf=firstGroup(s,@"story_fbid=([0-9]+)"), *ow=firstGroup(s,@"[?&]id=([0-9]+)");
+    if (sf && ow) return [NSString stringWithFormat:@"%@_%@",ow,sf];       // {owner}_{post}
+    NSString *fb=firstGroup(s,@"fbid=([0-9]+)");         if (fb) return fb; // photo
+    NSString *rl=firstGroup(s,@"/reel/([0-9]+)");        if (rl) return rl;
+    NSString *vv=firstGroup(s,@"[?&]v=([0-9]+)");        if (vv) return vv; // watch?v=
+    NSString *vd=firstGroup(s,@"/videos?/([0-9]+)");     if (vd) return vd;
+    NSString *ps=firstGroup(s,@"/posts/([0-9]+)");       if (ps) return ps;
+    NSString *js=firstGroup(s,@"\"story_fbid\":\"?([0-9]+)");
+    NSString *jo=firstGroup(s,@"\"(?:actor_id|page_id|owner_id)\":\"?([0-9]+)");
+    if (js && jo) return [NSString stringWithFormat:@"%@_%@",jo,js];
+    NSString *tl=firstGroup(s,@"\"top_level_post_id\":\"?([0-9]+)"); if (tl) return tl;
+    NSString *pi=firstGroup(s,@"\"post_id\":\"?([0-9]+)");           if (pi) return pi;
+    return nil;
+}
+static NSString *resolveObject(NSString *x){
+    if (!x.length) return x;
+    x=[x stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!x.length) return x;
+    BOOL isURL=([x rangeOfString:@"http"].location!=NSNotFound)
+            || ([x rangeOfString:@"facebook.com"].location!=NSNotFound)
+            || ([x rangeOfString:@"fb.watch"].location!=NSNotFound);
+    if (!isURL) return x;                      // da la id/path thuan
+    NSString *r1=extractObjectId(x); if (r1) return r1;        // parse thang tu link
+    NSString *fin=nil; NSString *body=httpGetBody(x,&fin);     // share/pfbid: tai (co cookie) roi parse
+    NSString *r2=extractObjectId([NSString stringWithFormat:@"%@\n%@", fin?:@"", body?:@""]);
+    return r2?:x;                              // khong resolve duoc -> tra nguyen de user thay
+}
+
 // Tai anh tu URL bang CHINH app (device-side) -> NSData. Chay ca URL LAN 192.168.* (device trong mang LAN)
 // LAN URL FB-fetch (url=) KHONG duoc vi FB fetch server-side; tai o app roi multipart moi vao duoc.
 static NSData *downloadImage(NSString *url, NSInteger *codeOut){
@@ -467,7 +518,7 @@ static void startKeepAlive(void){
         [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12],
     ]];
 
-    self.objField=[self field:@"Object ID / UID  (vd 123_456, uid follow, hoặc path GET custom)"];
+    self.objField=[self field:@"Object ID / UID / LINK bài (copy từ phone cũng được)"];
     self.textField=[self field:@"Message / Link / Param  (comment, share link…)"];
 
     UIStackView *tokRow=[self row:@[
@@ -679,6 +730,24 @@ static void startKeepAlive(void){
         });
     });
 }
+// Goi API object-scope: TU chuan hoa Object (link bai copy tu phone -> ID) tren background roi {id}{edge}.
+- (void)objAct:(NSString *)label method:(NSString *)m edge:(NSString *)edge params:(NSDictionary *)pr{
+    NSString *raw=[self needObj]; if (!raw) return;
+    [self.view endEditing:YES];
+    BOOL url=[raw hasPrefix:@"http"]||([raw rangeOfString:@"facebook.com"].location!=NSNotFound)||([raw rangeOfString:@"fb.watch"].location!=NSNotFound);
+    self.out.text=[NSString stringWithFormat:@"… %@\nObject: %@%@", label, raw, url?@"\n(đang chuẩn hoá link…)":@""];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        NSString *o=resolveObject(raw);
+        NSString *path=edge.length?[NSString stringWithFormat:@"%@%@",o,edge]:o;
+        NSInteger code=0; NSString *res=fbCall(m,path,pr,&code);
+        if (res.length>4000) res=[res substringToIndex:4000];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSString *rsv=[o isEqualToString:raw]?@"":[NSString stringWithFormat:@"  →  %@",o];
+            self.out.text=[NSString stringWithFormat:@"%@\nObject: %@%@\n%@ %@\nparams: %@\n\n[HTTP %ld]\n%@",
+                label, raw, rsv, m, path, pr?:@"{}", (long)code, res];
+        });
+    });
+}
 - (NSString *)obj{ return [self.objField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] ?: @""; }
 - (NSString *)txt{ return self.textField.text ?: @""; }
 
@@ -700,10 +769,10 @@ static void startKeepAlive(void){
         @[@"GET pages của acc",         @"me/accounts?fields=id,name,access_token",     @"", @"GET  me/accounts   → bấm 'GET custom'"],
         @[@"GET reaction 1 bài",        @"POST_ID?fields=reactions.summary(true).limit(0)", @"", @"đổi POST_ID → bấm 'GET custom' (xem viewer_reaction)"],
         @[@"GET comments 1 bài",        @"POST_ID/comments?fields=id,message,from",     @"", @"đổi POST_ID → bấm 'GET custom'"],
-        @[@"Comment vào bài",           @"POST_ID",                 @"Nội dung comment", @"POST  {obj}/comments   → bấm 'Comment'"],
+        @[@"Comment (ID hoặc link phone)", @"https://www.facebook.com/share/p/XXXX/", @"Nội dung comment", @"Object = ID bài HOẶC link copy từ phone (share/p, story.php, reel, fb.watch…). App TỰ chuẩn hoá link → id rồi POST {id}/comments. Bấm 'Comment'"],
         @[@"Reply comment",             @"COMMENT_ID",              @"Nội dung reply",   @"POST  {COMMENT_ID}/comments   → Object = comment id, bấm 'Comment'"],
-        @[@"React LOVE",                @"POST_ID",                 @"",                 @"POST  {obj}/reactions type=LOVE   → bấm nút 'LOVE'"],
-        @[@"Like 1 bài",                @"POST_ID",                 @"",                 @"POST  {obj}/likes   → bấm 'Like'"],
+        @[@"React LOVE (ID/link)",       @"POST_ID",                 @"",                 @"POST  {obj}/reactions type=LOVE   → Object = id/link bài, bấm nút 'LOVE'"],
+        @[@"Like 1 bài (ID/link)",       @"POST_ID",                 @"",                 @"POST  {obj}/likes   → Object = id/link bài, bấm 'Like'"],
         @[@"Follow user",               @"UID",                     @"",                 @"POST  {uid}/subscribers   → bấm 'Follow'"],
         @[@"Vào nhóm (join)",           @"https://www.facebook.com/share/g/XXXX/", @"",   @"Object = ID số HOẶC link (web/phone/share/vanity) → bấm 'Join nhóm' (tự resolve ra id; group cần duyệt = gửi yêu cầu, trả true)"],
         @[@"Share link lên tường",      @"",   @"https://www.facebook.com/reel/123",     @"POST  me/feed link=…   → bấm 'Share'"],
@@ -731,15 +800,15 @@ static void startKeepAlive(void){
     return o;
 }
 - (void)doMe{ [self run:@"GET /me" method:@"GET" path:@"me?fields=id,name,email" params:nil]; }
-- (void)doComment{ NSString *o=[self needObj]; if (!o) return;
+- (void)doComment{ if (![self needObj]) return;
     if (![self txt].length){ [self toast:@"❌ Nhập nội dung comment vào ô dưới"]; return; }
-    [self run:@"Comment" method:@"POST" path:[NSString stringWithFormat:@"%@/comments",o] params:@{@"message":[self txt]}]; }
-- (void)doLike{ NSString *o=[self needObj]; if (!o) return; [self run:@"Like" method:@"POST" path:[NSString stringWithFormat:@"%@/likes",o] params:nil]; }
-- (void)doUnlike{ NSString *o=[self needObj]; if (!o) return; [self run:@"Unlike" method:@"DELETE" path:[NSString stringWithFormat:@"%@/likes",o] params:nil]; }
-- (void)doFollow{ NSString *o=[self needObj]; if (!o) return; [self run:@"Follow" method:@"POST" path:[NSString stringWithFormat:@"%@/subscribers",o] params:nil]; }
+    [self objAct:@"Comment" method:@"POST" edge:@"/comments" params:@{@"message":[self txt]}]; }
+- (void)doLike{ [self objAct:@"Like" method:@"POST" edge:@"/likes" params:nil]; }
+- (void)doUnlike{ [self objAct:@"Unlike" method:@"DELETE" edge:@"/likes" params:nil]; }
+- (void)doFollow{ [self objAct:@"Follow" method:@"POST" edge:@"/subscribers" params:nil]; }
 - (void)doShare{ if (![self txt].length){ [self toast:@"❌ Nhập Link vào ô dưới trước"]; return; }
     [self run:@"Share" method:@"POST" path:@"me/feed" params:@{@"link":[self txt]}]; }
-- (void)doCustomGet{ NSString *o=[self needObj]; if (!o) return; [self run:@"GET custom" method:@"GET" path:o params:nil]; }
+- (void)doCustomGet{ [self objAct:@"GET custom" method:@"GET" edge:@"" params:nil]; }
 // Check AVT: GET /{id or me}?fields=picture -> anh that nam album t39.30808-1 -> co avatar.
 - (void)doCheckAvt{
     [self.view endEditing:YES];
@@ -800,7 +869,7 @@ static void startKeepAlive(void){
         });
     });
 }
-- (void)react:(NSString *)type{ NSString *o=[self needObj]; if (!o) return; [self run:[@"React " stringByAppendingString:type] method:@"POST" path:[NSString stringWithFormat:@"%@/reactions",o] params:@{@"type":type}]; }
+- (void)react:(NSString *)type{ [self objAct:[@"React " stringByAppendingString:type] method:@"POST" edge:@"/reactions" params:@{@"type":type}]; }
 - (void)rLike{ [self react:@"LIKE"]; }
 - (void)rLove{ [self react:@"LOVE"]; }
 - (void)rHaha{ [self react:@"HAHA"]; }
@@ -862,7 +931,7 @@ static void startKeepAlive(void){
         [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
         [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12] ]];
 
-    self.objF=[self f:@"Object ID / UID / path  (Comment / Like / GET custom)"];
+    self.objF=[self f:@"Object ID / LINK bài (copy từ phone) — Comment / Like"];
     self.msgF=[self f:@"Nội dung bài / comment  —  hoặc URL ảnh (cho Up AVT)"];
 
     UIStackView *r1=[self row:@[ [self b:@"🔄 Tải danh sách Page" sel:@selector(doLoad) color:teal],
@@ -984,17 +1053,35 @@ static void startKeepAlive(void){
             self.out.text=[NSString stringWithFormat:@"%@  (PAGE: %@)\n%@ %@\n\n[HTTP %ld]\n%@", label, nm, m, p, (long)code, res]; });
     });
 }
+// Giong runP nhung TU chuan hoa Object (link bai copy tu phone) -> id truoc, roi {id}{edge} (page token).
+- (void)runPEdge:(NSString *)label method:(NSString *)m edge:(NSString *)edge params:(NSDictionary *)pr{
+    if (!self.selTok.length){ [self toast:@"❌ Tải + chọn Page trước"]; return; }
+    NSString *raw=[self obj];
+    if (!raw.length){ [self toast:@"❌ Nhập Object (ID / link bài) vào ô trên"]; return; }
+    [self.view endEditing:YES];
+    NSString *tok=self.selTok, *nm=self.selName;
+    BOOL url=[raw hasPrefix:@"http"]||([raw rangeOfString:@"facebook.com"].location!=NSNotFound)||([raw rangeOfString:@"fb.watch"].location!=NSNotFound);
+    self.out.text=[NSString stringWithFormat:@"… %@ (Page %@)\nObject: %@%@", label, nm, raw, url?@"\n(đang chuẩn hoá link…)":@""];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        NSString *o=resolveObject(raw);
+        NSString *path=edge.length?[NSString stringWithFormat:@"%@%@",o,edge]:o;
+        gActToken=tok;   // ep page token cho fbCall (resolveObject fetch bang cookie, khong doi token)
+        NSInteger code=0; NSString *res=fbCall(m,path,pr,&code);
+        if (res.length>4000) res=[res substringToIndex:4000];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSString *rsv=[o isEqualToString:raw]?@"":[NSString stringWithFormat:@"  →  %@",o];
+            self.out.text=[NSString stringWithFormat:@"%@  (PAGE: %@)\nObject: %@%@\n%@ %@\n\n[HTTP %ld]\n%@", label, nm, raw, rsv, m, path, (long)code, res]; });
+    });
+}
 - (void)doInfoPage{ if (!self.selId.length){ [self toast:@"❌ Chưa chọn page"]; return; }
     [self runP:@"Info Page" method:@"GET" path:[NSString stringWithFormat:@"v19.0/%@?fields=id,name,category,fan_count,followers_count,link,about",self.selId] params:nil]; }
 - (void)doPost{ if (![self msg].length){ [self toast:@"❌ Nhập nội dung bài ở ô dưới"]; return; }
     [self runP:@"Đăng bài" method:@"POST" path:@"me/feed" params:@{@"message":[self msg]}]; }
-- (void)doCmt{ if (![self obj].length){ [self toast:@"❌ Nhập Object ID (bài cần comment)"]; return; }
+- (void)doCmt{ if (![self obj].length){ [self toast:@"❌ Nhập Object (ID/link bài) vào ô trên"]; return; }
     if (![self msg].length){ [self toast:@"❌ Nhập nội dung comment"]; return; }
-    [self runP:@"Comment" method:@"POST" path:[NSString stringWithFormat:@"%@/comments",[self obj]] params:@{@"message":[self msg]}]; }
-- (void)doLk{ if (![self obj].length){ [self toast:@"❌ Nhập Object ID"]; return; }
-    [self runP:@"Like" method:@"POST" path:[NSString stringWithFormat:@"%@/likes",[self obj]] params:nil]; }
-- (void)doCustom{ if (![self obj].length){ [self toast:@"❌ Nhập path GET vào ô Object"]; return; }
-    [self runP:@"GET custom" method:@"GET" path:[self obj] params:nil]; }
+    [self runPEdge:@"Comment" method:@"POST" edge:@"/comments" params:@{@"message":[self msg]}]; }
+- (void)doLk{ [self runPEdge:@"Like" method:@"POST" edge:@"/likes" params:nil]; }
+- (void)doCustom{ [self runPEdge:@"GET custom" method:@"GET" edge:@"" params:nil]; }
 // Check AVT cua Page (dung page token): GET {page_id}?fields=picture
 - (void)doCheckAvtPage{
     if (!self.selId.length){ [self toast:@"❌ Chưa chọn page"]; return; }

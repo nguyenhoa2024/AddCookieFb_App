@@ -160,9 +160,13 @@ static void getCookieToken(NSString **cookieOut, NSString **tokenOut, NSString *
 
 // Cache token|cookie hien tai (UI + server dung chung). Refresh = doc lai container.
 static NSString *gCookie=@"", *gToken=@"", *gSrc=@"";
+// Token dang DUNG de goi API: acc goc (gToken) HOAC page token (sau khi chon o nut Pages).
+static NSString *gActToken=@"", *gActLabel=@"Acc chinh";
+static NSString *actToken(void){ return gActToken.length?gActToken:gToken; }   // fallback acc
 static void refreshToken(void){
     NSString *ck=nil,*tk=nil,*sr=nil; getCookieToken(&ck,&tk,&sr);
     gCookie=ck?:@""; gToken=tk?:@""; gSrc=sr?:@"";
+    gActToken=gToken; gActLabel=@"Acc chinh";   // Lam moi = doc keychain => LUON ve token ACC goc (khong phai page)
 }
 
 // ============================================================================
@@ -186,7 +190,7 @@ static NSString *fbUA(void){
 // Goi dong bo (tren background thread). method GET/POST/DELETE. params -> query (GET) hoac body (POST/DELETE).
 // Tra body string; *statusOut = HTTP code (0 = loi mang/-1 err).
 static NSString *fbCall(NSString *method, NSString *path, NSDictionary *params, NSInteger *statusOut){
-    if (!gToken.length) refreshToken();
+    if (!actToken().length) refreshToken();
     NSString *urlStr=[@"https://b-graph.facebook.com/" stringByAppendingString:path];
     NSString *body=nil;
     if (params.count){
@@ -199,7 +203,7 @@ static NSString *fbCall(NSString *method, NSString *path, NSDictionary *params, 
     }
     NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlStr]];
     req.HTTPMethod=method; req.timeoutInterval=30;
-    [req setValue:[NSString stringWithFormat:@"OAuth %@", gToken] forHTTPHeaderField:@"Authorization"];
+    [req setValue:[NSString stringWithFormat:@"OAuth %@", actToken()] forHTTPHeaderField:@"Authorization"];
     [req setValue:fbUA() forHTTPHeaderField:@"User-Agent"];
     if (body){ [req setValue:@"application/x-www-form-urlencoded" forHTTPHeaderField:@"Content-Type"];
                req.HTTPBody=[body dataUsingEncoding:NSUTF8StringEncoding]; }
@@ -269,7 +273,7 @@ static NSData *downloadImage(NSString *url, NSInteger *codeOut){
 }
 // Multipart upload bytes anh -> /me/photos?published=<...> ; tra body, *statusOut=code.
 static NSString *fbUploadPhotoData(NSData *img, BOOL published, NSInteger *statusOut){
-    if (!gToken.length) refreshToken();
+    if (!actToken().length) refreshToken();
     NSString *bd=[NSString stringWithFormat:@"----FBAVT%ld%u",(long)time(NULL),arc4random_uniform(999999)];
     NSMutableData *body=[NSMutableData data];
     void(^add)(NSString*)=^(NSString*s){ [body appendData:[s dataUsingEncoding:NSUTF8StringEncoding]]; };
@@ -279,7 +283,7 @@ static NSString *fbUploadPhotoData(NSData *img, BOOL published, NSInteger *statu
     NSString *url=[NSString stringWithFormat:@"https://b-graph.facebook.com/me/photos?published=%@",published?@"true":@"false"];
     NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]];
     req.HTTPMethod=@"POST"; req.timeoutInterval=45;
-    [req setValue:[NSString stringWithFormat:@"OAuth %@",gToken] forHTTPHeaderField:@"Authorization"];
+    [req setValue:[NSString stringWithFormat:@"OAuth %@",actToken()] forHTTPHeaderField:@"Authorization"];
     [req setValue:fbUA() forHTTPHeaderField:@"User-Agent"];
     [req setValue:[NSString stringWithFormat:@"multipart/form-data; boundary=%@",bd] forHTTPHeaderField:@"Content-Type"];
     req.HTTPBody=body;
@@ -365,13 +369,24 @@ static void startKeepAlive(void){
 // ============================================================================
 // PHAN 4: UI TEST TAY
 // ============================================================================
+@interface PageVC : UIViewController <UITextFieldDelegate>
+@property(strong) UITextField *objF, *msgF;
+@property(strong) UITextView *out;
+@property(strong) UILabel *status;
+@property(strong) CAGradientLayer *bgGrad;
+@property(strong) NSArray *pages;        // array of NSDictionary {id,name,access_token,category}
+@property(copy)   NSString *selId, *selName, *selTok;
+@end
 @interface VC : UIViewController <UITextFieldDelegate>
 @property(strong) UITextField *objField;      // object id / uid
 @property(strong) UITextField *textField;     // message / link / param
 @property(strong) UITextView  *out;           // ket qua
 @property(strong) UILabel     *status;        // token status
+@property(strong) CAGradientLayer *bgGrad;
 @end
 @implementation VC
+- (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
+- (void)viewWillAppear:(BOOL)animated{ [super viewWillAppear:animated]; [self showStatus]; }
 
 - (UIButton *)btn:(NSString *)title sel:(SEL)sel color:(UIColor *)color{
     UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];
@@ -401,27 +416,36 @@ static void startKeepAlive(void){
 
 - (void)viewDidLoad{
     [super viewDidLoad];
-    self.view.backgroundColor=[UIColor systemBackgroundColor];
+    self.view.backgroundColor=[UIColor whiteColor];
+    // nen gradient xanh nhat -> trang
+    CAGradientLayer *gl=[CAGradientLayer layer];
+    gl.colors=@[(id)[UIColor colorWithRed:0.80 green:0.90 blue:1.0 alpha:1].CGColor,
+                (id)[UIColor colorWithRed:0.97 green:0.985 blue:1.0 alpha:1].CGColor];
+    gl.startPoint=CGPointMake(0,0); gl.endPoint=CGPointMake(0,1);
+    [self.view.layer insertSublayer:gl atIndex:0]; self.bgGrad=gl;
+
     UIColor *fbblue=[UIColor colorWithRed:0.09 green:0.47 blue:0.95 alpha:1];
     UIColor *blue=[UIColor colorWithRed:0.10 green:0.52 blue:1.0 alpha:1];
     UIColor *green=[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1];
     UIColor *purple=[UIColor colorWithRed:0.50 green:0.23 blue:0.83 alpha:1];
     UIColor *orange=[UIColor colorWithRed:0.95 green:0.52 blue:0.10 alpha:1];
     UIColor *gray=[UIColor colorWithWhite:0.45 alpha:1];
+    UIColor *teal=[UIColor colorWithRed:0.0 green:0.55 blue:0.60 alpha:1];
 
-    UILabel *title=[UILabel new]; title.text=@"⚡ Pury"; title.textColor=fbblue;
-    title.font=[UIFont systemFontOfSize:20 weight:UIFontWeightBold];
+    UILabel *title=[UILabel new]; title.text=@"⚡ Facebook Tool  v2.0"; title.textColor=fbblue;
+    title.font=[UIFont systemFontOfSize:19 weight:UIFontWeightBold];
 
     // ----- the status card -----
     self.status=[UILabel new]; self.status.numberOfLines=0;
     self.status.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
-    UIView *card=[UIView new]; card.backgroundColor=[UIColor secondarySystemBackgroundColor]; card.layer.cornerRadius=10;
+    UIView *card=[UIView new]; card.backgroundColor=[[UIColor whiteColor] colorWithAlphaComponent:0.75]; card.layer.cornerRadius=12;
+    card.layer.borderWidth=0.5; card.layer.borderColor=[UIColor colorWithWhite:0.75 alpha:1].CGColor;
     self.status.translatesAutoresizingMaskIntoConstraints=NO; [card addSubview:self.status];
     [NSLayoutConstraint activateConstraints:@[
-        [self.status.topAnchor constraintEqualToAnchor:card.topAnchor constant:8],
-        [self.status.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-8],
-        [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:10],
-        [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-10],
+        [self.status.topAnchor constraintEqualToAnchor:card.topAnchor constant:9],
+        [self.status.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-9],
+        [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
+        [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12],
     ]];
 
     self.objField=[self field:@"Object ID / UID  (vd 123_456, uid follow, hoac path GET custom)"];
@@ -455,17 +479,25 @@ static void startKeepAlive(void){
         [self btn:@"Upload AVT" sel:@selector(doUploadAvt) color:green],
     ]];
     UIStackView *acts4=[self row:@[
+        [self btn:@"📄 Trang Page" sel:@selector(doPages) color:teal],
         [self btn:@"📖 API mau" sel:@selector(doSamples) color:orange],
         [self btn:@"GET custom" sel:@selector(doCustomGet) color:gray],
     ]];
+    // thanh cong cu log
+    UILabel *logtt=[UILabel new]; logtt.text=@"Log / Ket qua"; logtt.textColor=[UIColor colorWithWhite:0.25 alpha:1];
+    logtt.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    UIButton *bcopy=[self chip:@"Copy" sel:@selector(doCopyLog)];
+    UIButton *bclear=[self chip:@"Clear" sel:@selector(doClearLog)];
+    UIStackView *logbar=[[UIStackView alloc] initWithArrangedSubviews:@[logtt,[UIView new],bcopy,bclear]];
+    logbar.axis=UILayoutConstraintAxisHorizontal; logbar.spacing=6; logbar.alignment=UIStackViewAlignmentCenter;
 
     self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
     self.out.font=[UIFont monospacedSystemFontOfSize:11.5 weight:UIFontWeightRegular];
     self.out.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1]; self.out.textColor=[UIColor colorWithWhite:0.92 alpha:1];
-    self.out.layer.cornerRadius=10; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
+    self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
 
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[
-        title, card, tokRow, self.objField, self.textField, reacts, acts1, acts2, acts3, acts4 ]];
+        title, card, tokRow, self.objField, self.textField, reacts, acts1, acts2, acts3, acts4, logbar ]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=8;
     v.translatesAutoresizingMaskIntoConstraints=NO; self.out.translatesAutoresizingMaskIntoConstraints=NO;
     [self.view addSubview:v]; [self.view addSubview:self.out];
@@ -474,13 +506,31 @@ static void startKeepAlive(void){
         [v.topAnchor constraintEqualToAnchor:g.topAnchor constant:8],
         [v.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:10],
         [v.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-10],
-        [self.out.topAnchor constraintEqualToAnchor:v.bottomAnchor constant:8],
+        [self.out.topAnchor constraintEqualToAnchor:v.bottomAnchor constant:6],
         [self.out.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:10],
         [self.out.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-10],
         [self.out.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-8],
-        [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:140],
+        [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:120],
     ]];
     [self doRefresh];
+}
+// nut chip nho (toolbar log)
+- (UIButton *)chip:(NSString *)t sel:(SEL)s{
+    UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];
+    [b setTitle:t forState:0]; [b setTitleColor:[UIColor colorWithRed:0.09 green:0.47 blue:0.95 alpha:1] forState:0];
+    b.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    b.backgroundColor=[UIColor colorWithWhite:1 alpha:0.9]; b.layer.cornerRadius=8;
+    b.contentEdgeInsets=UIEdgeInsetsMake(5,12,5,12);
+    [b addTarget:self action:s forControlEvents:UIControlEventTouchUpInside];
+    return b;
+}
+- (void)doCopyLog{ if (self.out.text.length){ [UIPasteboard generalPasteboard].string=self.out.text; [self toast:@"✅ Da copy log"]; } }
+- (void)doClearLog{ self.out.text=@""; }
+// mo UI rieng cho PAGE
+- (void)doPages{
+    PageVC *vc=[PageVC new];
+    vc.modalPresentationStyle=UIModalPresentationFullScreen;
+    [self presentViewController:vc animated:YES completion:nil];
 }
 // mini toast giua duoi man
 - (void)toast:(NSString *)msg{
@@ -503,10 +553,11 @@ static void startKeepAlive(void){
 - (BOOL)textFieldShouldReturn:(UITextField *)tf{ [tf resignFirstResponder]; return YES; }
 
 - (void)showStatus{
-    NSString *th=gToken.length>18?[gToken substringToIndex:18]:gToken;
-    NSString *ok=gToken.length?@"✅":@"❌";
-    self.status.text=[NSString stringWithFormat:@"%@ token=%lu (%@)  %@…\ncookie=%lu  •  server 127.0.0.1:9090",
-        ok,(unsigned long)gToken.length, gSrc, th, (unsigned long)gCookie.length];
+    NSString *t=actToken();
+    NSString *th=t.length>18?[t substringToIndex:18]:t;
+    NSString *ok=t.length?@"🟢 Online":@"🔴 Chua co token";
+    self.status.text=[NSString stringWithFormat:@"%@  •  Token %lu (%@)\n%@…\nCookie %lu  •  Server 127.0.0.1:9090  •  Dung: %@",
+        ok,(unsigned long)t.length, gSrc, th, (unsigned long)gCookie.length, gActLabel];
 }
 // Goi API tren background -> in ket qua len out (main thread).
 - (void)run:(NSString *)label method:(NSString *)m path:(NSString *)p params:(NSDictionary *)pr{
@@ -525,8 +576,9 @@ static void startKeepAlive(void){
 
 - (void)doRefresh{ refreshToken(); [self showStatus]; self.out.text=@"San sang. Nhap Object ID + Text roi bam nut,\nhoac bam '📖 API mau' de xem vi du (tu dien san o)."; }
 - (void)doCopy{
-    NSString *p=(gCookie.length||gToken.length)?[NSString stringWithFormat:@"%@|%@",gCookie,gToken]:@"";
-    if (p.length){ [UIPasteboard generalPasteboard].string=p; [self toast:@"✅ Da copy cookie|token vao clipboard"]; }
+    NSString *tk=actToken();
+    NSString *p=(gCookie.length||tk.length)?[NSString stringWithFormat:@"%@|%@",gCookie,tk]:@"";
+    if (p.length){ [UIPasteboard generalPasteboard].string=p; [self toast:[@"✅ Da copy cookie|token — "stringByAppendingString:gActLabel]]; }
     else { refreshToken(); [self showStatus]; [self toast:@"❌ Chua co token (FB da dang nhap chua?)"]; }
 }
 // Danh sach API mau: {ten, obj-prefill, text-prefill, mo ta + nut can bam}
@@ -647,6 +699,187 @@ static void startKeepAlive(void){
 - (void)rWow{ [self react:@"WOW"]; }
 - (void)rSad{ [self react:@"SAD"]; }
 - (void)rAngry{ [self react:@"ANGRY"]; }
+@end
+
+// ============================================================================
+// PHAN 4b: UI RIENG CHO PAGE (tai danh sach page -> chon -> thao tac bang PAGE TOKEN)
+// ============================================================================
+@implementation PageVC
+- (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
+- (UIButton *)b:(NSString *)t sel:(SEL)s color:(UIColor *)c{
+    UIButton *x=[UIButton buttonWithType:UIButtonTypeSystem]; [x setTitle:t forState:0];
+    [x setTitleColor:[UIColor whiteColor] forState:0]; x.backgroundColor=c; x.layer.cornerRadius=10;
+    x.titleLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    x.titleLabel.adjustsFontSizeToFitWidth=YES; x.titleLabel.minimumScaleFactor=0.55;
+    [x addTarget:self action:s forControlEvents:UIControlEventTouchUpInside];
+    [x.heightAnchor constraintEqualToConstant:42].active=YES; return x;
+}
+- (UIStackView *)row:(NSArray *)v{ UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:v];
+    s.axis=UILayoutConstraintAxisHorizontal; s.distribution=UIStackViewDistributionFillEqually; s.spacing=6; return s; }
+- (UITextField *)f:(NSString *)ph{ UITextField *x=[UITextField new]; x.placeholder=ph; x.borderStyle=UITextBorderStyleRoundedRect;
+    x.autocorrectionType=UITextAutocorrectionTypeNo; x.autocapitalizationType=UITextAutocapitalizationTypeNone;
+    x.font=[UIFont systemFontOfSize:14]; x.delegate=self; x.backgroundColor=[[UIColor whiteColor] colorWithAlphaComponent:0.9];
+    x.clearButtonMode=UITextFieldViewModeWhileEditing; [x.heightAnchor constraintEqualToConstant:40].active=YES; return x; }
+- (BOOL)textFieldShouldReturn:(UITextField *)tf{ [tf resignFirstResponder]; return YES; }
+
+- (void)viewDidLoad{
+    [super viewDidLoad];
+    self.view.backgroundColor=[UIColor whiteColor];
+    CAGradientLayer *gl=[CAGradientLayer layer];
+    gl.colors=@[(id)[UIColor colorWithRed:0.78 green:0.95 blue:0.93 alpha:1].CGColor,
+                (id)[UIColor colorWithRed:0.97 green:0.99 blue:1.0 alpha:1].CGColor];
+    gl.startPoint=CGPointMake(0,0); gl.endPoint=CGPointMake(0,1);
+    [self.view.layer insertSublayer:gl atIndex:0]; self.bgGrad=gl;
+    UIColor *teal=[UIColor colorWithRed:0.0 green:0.55 blue:0.60 alpha:1];
+    UIColor *green=[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1];
+    UIColor *purple=[UIColor colorWithRed:0.50 green:0.23 blue:0.83 alpha:1];
+    UIColor *gray=[UIColor colorWithWhite:0.45 alpha:1];
+
+    UILabel *title=[UILabel new]; title.text=@"📄 Quan ly Page"; title.textColor=teal;
+    title.font=[UIFont systemFontOfSize:19 weight:UIFontWeightBold];
+    UIButton *close=[UIButton buttonWithType:UIButtonTypeSystem]; [close setTitle:@"✕ Dong" forState:0];
+    [close setTitleColor:gray forState:0]; close.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    [close addTarget:self action:@selector(doClose) forControlEvents:UIControlEventTouchUpInside];
+    UIStackView *head=[[UIStackView alloc] initWithArrangedSubviews:@[title,[UIView new],close]];
+    head.axis=UILayoutConstraintAxisHorizontal; head.alignment=UIStackViewAlignmentCenter;
+
+    self.status=[UILabel new]; self.status.numberOfLines=0;
+    self.status.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
+    UIView *card=[UIView new]; card.backgroundColor=[[UIColor whiteColor] colorWithAlphaComponent:0.78]; card.layer.cornerRadius=12;
+    card.layer.borderWidth=0.5; card.layer.borderColor=[UIColor colorWithWhite:0.75 alpha:1].CGColor;
+    self.status.translatesAutoresizingMaskIntoConstraints=NO; [card addSubview:self.status];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.status.topAnchor constraintEqualToAnchor:card.topAnchor constant:9],
+        [self.status.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-9],
+        [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
+        [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12] ]];
+
+    self.objF=[self f:@"Object ID / UID / path (cho Comment / Like / GET custom)"];
+    self.msgF=[self f:@"Noi dung bai dang / comment"];
+
+    UIStackView *r1=[self row:@[ [self b:@"🔄 Tai danh sach Page" sel:@selector(doLoad) color:teal],
+                                 [self b:@"📑 Chon Page" sel:@selector(doPick) color:purple] ]];
+    UIStackView *r2=[self row:@[ [self b:@"📋 Copy token Page" sel:@selector(doCopyTok) color:teal],
+                                 [self b:@"ℹ️ Info Page" sel:@selector(doInfo) color:purple] ]];
+    UIStackView *r3=[self row:@[ [self b:@"📝 Dang bai" sel:@selector(doPost) color:green],
+                                 [self b:@"💬 Comment" sel:@selector(doCmt) color:green],
+                                 [self b:@"👍 Like" sel:@selector(doLk) color:green] ]];
+    UIStackView *r4=[self row:@[ [self b:@"GET custom (page)" sel:@selector(doCustom) color:gray] ]];
+
+    self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
+    self.out.font=[UIFont monospacedSystemFontOfSize:11.5 weight:UIFontWeightRegular];
+    self.out.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1]; self.out.textColor=[UIColor colorWithWhite:0.92 alpha:1];
+    self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
+
+    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.objF,self.msgF,r1,r2,r3,r4]];
+    v.axis=UILayoutConstraintAxisVertical; v.spacing=9;
+    v.translatesAutoresizingMaskIntoConstraints=NO; self.out.translatesAutoresizingMaskIntoConstraints=NO;
+    [self.view addSubview:v]; [self.view addSubview:self.out];
+    UILayoutGuide *g=self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [v.topAnchor constraintEqualToAnchor:g.topAnchor constant:10],
+        [v.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:10],
+        [v.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-10],
+        [self.out.topAnchor constraintEqualToAnchor:v.bottomAnchor constant:8],
+        [self.out.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:10],
+        [self.out.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-10],
+        [self.out.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-8],
+        [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:160] ]];
+    [self showStatus];
+    self.out.text=@"Bam '🔄 Tai danh sach Page' de lay cac page acc dang quan tri.\nSau do moi thao tac se dung PAGE TOKEN (dang voi tu cach page).";
+}
+- (void)toast:(NSString *)m{
+    UILabel *l=[UILabel new]; l.text=m; l.textColor=[UIColor whiteColor]; l.numberOfLines=0;
+    l.backgroundColor=[[UIColor blackColor] colorWithAlphaComponent:0.85]; l.textAlignment=NSTextAlignmentCenter;
+    l.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold]; l.layer.cornerRadius=10; l.clipsToBounds=YES;
+    l.translatesAutoresizingMaskIntoConstraints=NO; [self.view addSubview:l];
+    [NSLayoutConstraint activateConstraints:@[
+        [l.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [l.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-24],
+        [l.widthAnchor constraintLessThanOrEqualToAnchor:self.view.widthAnchor multiplier:0.86],
+        [l.heightAnchor constraintGreaterThanOrEqualToConstant:40] ]];
+    l.alpha=0; [UIView animateWithDuration:0.2 animations:^{ l.alpha=1; } completion:^(BOOL f){
+        [UIView animateWithDuration:0.3 delay:1.5 options:0 animations:^{ l.alpha=0; } completion:^(BOOL f2){ [l removeFromSuperview]; }]; }];
+}
+- (void)showStatus{
+    if (self.selTok.length){
+        NSString *th=self.selTok.length>16?[self.selTok substringToIndex:16]:self.selTok;
+        self.status.text=[NSString stringWithFormat:@"🟢 Page: %@\nid=%@\npage_token=%lu  %@…", self.selName, self.selId, (unsigned long)self.selTok.length, th];
+    } else {
+        self.status.text=[NSString stringWithFormat:@"⚪️ Chua chon page.  (acc token=%lu)\nBam 'Tai danh sach Page'.", (unsigned long)gToken.length];
+    }
+}
+- (void)doClose{ gActToken=gToken; gActLabel=@"Acc chinh"; [self dismissViewControllerAnimated:YES completion:nil]; }
+
+// Lay danh sach page bang ACC token
+- (void)doLoad{
+    [self.view endEditing:YES];
+    self.out.text=@"… GET /me/accounts (bang acc token)";
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        gActToken=gToken;   // dung acc token de liet ke page
+        NSInteger code=0; NSString *res=fbCall(@"GET",@"me/accounts?fields=id,name,access_token,category",nil,&code);
+        NSMutableArray *ps=[NSMutableArray array];
+        NSData *jd=[res dataUsingEncoding:NSUTF8StringEncoding];
+        id o=jd?[NSJSONSerialization JSONObjectWithData:jd options:0 error:nil]:nil;
+        id data=[o isKindOfClass:[NSDictionary class]]?o[@"data"]:nil;
+        if ([data isKindOfClass:[NSArray class]]) for (id p in data){ if ([p isKindOfClass:[NSDictionary class]] && p[@"access_token"]) [ps addObject:p]; }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.pages=ps;
+            if (ps.count==0){ self.out.text=[NSString stringWithFormat:@"[HTTP %ld]\n%@\n\n❌ Acc khong quan tri page nao.",(long)code,res]; return; }
+            [self selectIdx:0];
+            self.out.text=[NSString stringWithFormat:@"✅ Tim thay %lu page. Da chon: %@\n(bam '📑 Chon Page' neu muon doi page)",(unsigned long)ps.count,self.selName];
+        });
+    });
+}
+- (void)selectIdx:(NSInteger)i{
+    if (i<0 || i>=(NSInteger)self.pages.count) return;
+    NSDictionary *p=self.pages[i];
+    self.selId=p[@"id"]; self.selName=p[@"name"]?:@"?"; self.selTok=p[@"access_token"];
+    gActToken=self.selTok; gActLabel=[@"Page: " stringByAppendingString:self.selName];
+    [self showStatus];
+}
+- (void)doPick{
+    if (self.pages.count==0){ [self toast:@"❌ Bam 'Tai danh sach Page' truoc"]; return; }
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Chon Page" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSInteger i=0;i<(NSInteger)self.pages.count;i++){
+        NSDictionary *p=self.pages[i]; NSInteger idx=i;
+        [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@  (%@)",p[@"name"],p[@"category"]?:@"?"] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self selectIdx:idx]; [self toast:[@"✅ " stringByAppendingString:self.selName]]; }]];
+    }
+    [ac addAction:[UIAlertAction actionWithTitle:@"Dong" style:UIAlertActionStyleCancel handler:nil]];
+    ac.popoverPresentationController.sourceView=self.view;
+    ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2,self.view.bounds.size.height/2,1,1);
+    [self presentViewController:ac animated:YES completion:nil];
+}
+- (void)doCopyTok{ if (!self.selTok.length){ [self toast:@"❌ Chua chon page"]; return; }
+    [UIPasteboard generalPasteboard].string=[NSString stringWithFormat:@"%@|%@",gCookie,self.selTok];
+    [self toast:@"✅ Da copy cookie|page_token"]; }
+- (NSString *)obj{ return [self.objF.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]?:@""; }
+- (NSString *)msg{ return self.msgF.text?:@""; }
+// Goi API voi PAGE TOKEN (ep gActToken=selTok)
+- (void)runP:(NSString *)label method:(NSString *)m path:(NSString *)p params:(NSDictionary *)pr{
+    if (!self.selTok.length){ [self toast:@"❌ Tai + chon Page truoc"]; return; }
+    [self.view endEditing:YES];
+    NSString *tok=self.selTok, *nm=self.selName;
+    self.out.text=[NSString stringWithFormat:@"… %@ (nhu Page %@)\n%@ %@", label, nm, m, p];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        gActToken=tok;   // ep page token cho fbCall
+        NSInteger code=0; NSString *res=fbCall(m,p,pr,&code);
+        if (res.length>4000) res=[res substringToIndex:4000];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.out.text=[NSString stringWithFormat:@"%@  (PAGE: %@)\n%@ %@\n\n[HTTP %ld]\n%@", label, nm, m, p, (long)code, res]; });
+    });
+}
+- (void)doInfo{ if (!self.selId.length){ [self toast:@"❌ Chua chon page"]; return; }
+    [self runP:@"Info Page" method:@"GET" path:[NSString stringWithFormat:@"v19.0/%@?fields=id,name,category,fan_count,followers_count,link,about",self.selId] params:nil]; }
+- (void)doPost{ if (![self msg].length){ [self toast:@"❌ Nhap noi dung bai o o duoi"]; return; }
+    [self runP:@"Dang bai" method:@"POST" path:@"me/feed" params:@{@"message":[self msg]}]; }
+- (void)doCmt{ if (![self obj].length){ [self toast:@"❌ Nhap Object ID (bai can comment)"]; return; }
+    if (![self msg].length){ [self toast:@"❌ Nhap noi dung comment"]; return; }
+    [self runP:@"Comment" method:@"POST" path:[NSString stringWithFormat:@"%@/comments",[self obj]] params:@{@"message":[self msg]}]; }
+- (void)doLk{ if (![self obj].length){ [self toast:@"❌ Nhap Object ID"]; return; }
+    [self runP:@"Like" method:@"POST" path:[NSString stringWithFormat:@"%@/likes",[self obj]] params:nil]; }
+- (void)doCustom{ if (![self obj].length){ [self toast:@"❌ Nhap path GET vao o Object"]; return; }
+    [self runP:@"GET custom" method:@"GET" path:[self obj] params:nil]; }
 @end
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>

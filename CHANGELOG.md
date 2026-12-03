@@ -1,3 +1,14 @@
+## 2026-12-03 — FBTokenLogin 1.1.7 / FBTokenExport 1.1.9
+- revert deb/tipa cu ve nguyen goc (khong dung) - hop nhat chuyen sang FBFarmKit
+
+- fbexport/Tweak.xm: ve ban f52f6ae (text cookie|token @46980)
+- tipareader/main.m: ve ban f52f6ae (JSON @46981)
+- FBFarmKit (farmkit/) la provider hop nhat moi: 46980 JSON + API + UI
+- lua van nuot ca text+JSON tren 46980+46981
+- FARM_ARCHITECTURE: cap nhat dung thuc te sau revert
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
 ## 2026-12-03 — FBTokenLogin 1.1.7 / FBTokenExport 1.1.8
 - farm toolkit: dong bo deb+tipa chung port 46980 + JSON, gom lua API FB + doc
 

@@ -16,16 +16,16 @@ Author: 0xkuj
 Name: NoPasteAlerts16
 
 Package: com.hoaqn.fbtokenexport
-Version: 1.1.8
+Version: 1.1.9
 Architecture: iphoneos-arm64e
 Maintainer: roothide
 Installed-Size: 188
 Depends: ellekit
 Filename: ./HoaQn.FBTokenExport.deb
-Size: 13592
-MD5sum: d3d85524a8bfde81d2dc4cbdfb4ee871
-SHA1: 74f4ab616e499115c1296b20d59a95c7205a7839
-SHA256: 0c51e6a656fb003b5cc9163a0bd288a9c65a49b6bce97b203bb6bc9922b3bfc4
+Size: 13328
+MD5sum: a503ec5604c7a54b467480fe7d5698fb
+SHA1: 46ec0e9360df474f8985b83ec9832417356b51a2
+SHA256: f676f65ba3b16ec1e55b7bd2ea801e359bc494728e68ccb8dc8bc0ee45757acc
 Section: Tweaks
 Description: Endpoint HTTP localhost 127.0.0.1:46980 trong app FB - XXTouch goi moi lay cookie|token (chong token cu), tra body + clipboard + toast
 Author: roothide
@@ -38,10 +38,10 @@ Maintainer: roothide
 Installed-Size: 184
 Depends: ellekit
 Filename: ./HoaQn.FBTokenLogin.deb
-Size: 7640
-MD5sum: db21d29a41f0da67382f4f5e021aa281
-SHA1: 885c53032f14287d172c9a8757b746bf407869ec
-SHA256: 36b1ce46477c9ea037eae154d3b696033f55349456d79058f947de6fd0689497
+Size: 7632
+MD5sum: 17ad5040849de8041a37d51e8787ab30
+SHA1: 0845b2093733e4c1484022a7f2b335de5cfc0fe3
+SHA256: b918dfcb44ced3a4e65e0b7e71fecfdc4090ab1a0328c51cf140451764fa06da
 Section: Tweaks
 Description: Inject FB session (token+datr+cookie) de login app Facebook khong can mat khau
 Author: roothide

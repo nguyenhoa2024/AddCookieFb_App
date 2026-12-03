@@ -1,3 +1,14 @@
+## 2026-12-03 — FBTokenLogin 1.1.7 / FBTokenExport 1.1.8
+- farm toolkit: dong bo deb+tipa chung port 46980 + JSON, gom lua API FB + doc
+
+- fbexport/Tweak.xm (deb jb): tra JSON {cookie,token,all_cookie_token} thay vi text, luon HTTP 200
+- tipareader/main.m (tipa nojb): port 46981 -> 46980 (chung voi deb)
+- lua/fb_api_interact.lua: lop goi moi API FB (lay token tu 46980), kem REACTION_API_FINDINGS
+- FARM_ARCHITECTURE.md: ghi chu day du kien truc + contract + ma tran API + cach fix/toi uu
+- README: link toi FARM_ARCHITECTURE
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
 ## 2026-11-26 — FBTokenLogin 1.1.7 / FBTokenExport 1.1.7
 - FBTokenExport: on-demand HTTP endpoint (127.0.0.1:46980) thay auto-export
 

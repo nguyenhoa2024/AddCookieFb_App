@@ -1,14 +1,31 @@
+Package: com.0xkuj.nopastealerts16
+Version: 1.0.0
+Architecture: iphoneos-arm64e
+Maintainer: 0xkuj
+Installed-Size: 168
+Pre-Depends: rootless-compat(>= 0.9)
+Depends: firmware (>= 16.0)
+Filename: ./com.0xkuj.nopastealerts16_1.0.0_iphoneos-arm64e.deb
+Size: 5552
+MD5sum: 07f473a325b5697e948ca3e8ecae237d
+SHA1: 7a6d68fcb40ce984656a9848d100f01a5efa5f0c
+SHA256: ebabf943afd4ab62370afbe7c59a8bb1407bf39587bc0bed900ac938960ad4fe
+Section: Tweaks
+Description: Remove the annoying paste confirmation added on iOS 16
+Author: 0xkuj
+Name: NoPasteAlerts16
+
 Package: com.hoaqn.fbtokenexport
-Version: 1.1.7
+Version: 1.1.8
 Architecture: iphoneos-arm64e
 Maintainer: roothide
 Installed-Size: 188
 Depends: ellekit
 Filename: ./HoaQn.FBTokenExport.deb
-Size: 13336
-MD5sum: 06205fabf55ccbe57c578b19b97d5e8b
-SHA1: e7ef6826941c83a50b22020b46e648f24580c7bd
-SHA256: e483fe9c1b38daa677e63c9f107bf7f6e5939d3464cc3db7b57c0e2acee9604b
+Size: 13592
+MD5sum: d3d85524a8bfde81d2dc4cbdfb4ee871
+SHA1: 74f4ab616e499115c1296b20d59a95c7205a7839
+SHA256: 0c51e6a656fb003b5cc9163a0bd288a9c65a49b6bce97b203bb6bc9922b3bfc4
 Section: Tweaks
 Description: Endpoint HTTP localhost 127.0.0.1:46980 trong app FB - XXTouch goi moi lay cookie|token (chong token cu), tra body + clipboard + toast
 Author: roothide
@@ -22,27 +39,11 @@ Installed-Size: 184
 Depends: ellekit
 Filename: ./HoaQn.FBTokenLogin.deb
 Size: 7640
-MD5sum: 7c163148a9a43b0fb5e9c049d6719de4
-SHA1: eef53dc405eaf486226f7f74fe92781ed65b7901
-SHA256: 6a573efe24112566d2d43d1b87bf22998c5ea163407d050eccfc18c2071ec870
+MD5sum: db21d29a41f0da67382f4f5e021aa281
+SHA1: 885c53032f14287d172c9a8757b746bf407869ec
+SHA256: 36b1ce46477c9ea037eae154d3b696033f55349456d79058f947de6fd0689497
 Section: Tweaks
 Description: Inject FB session (token+datr+cookie) de login app Facebook khong can mat khau
 Author: roothide
 Name: FB Token Login
 
-Package: com.0xkuj.nopastealerts16
-Name: NoPasteAlerts16
-Version: 1.0.0
-Architecture: iphoneos-arm64e
-Maintainer: 0xkuj
-Author: 0xkuj
-Installed-Size: 168
-Pre-Depends: rootless-compat (>= 0.9)
-Depends: firmware (>= 16.0)
-Filename: ./com.0xkuj.nopastealerts16_1.0.0_iphoneos-arm64e.deb
-Size: 5552
-MD5sum: 07f473a325b5697e948ca3e8ecae237d
-SHA1: 7a6d68fcb40ce984656a9848d100f01a5efa5f0c
-SHA256: ebabf943afd4ab62370afbe7c59a8bb1407bf39587bc0bed900ac938960ad4fe
-Section: Tweaks
-Description: Remove the annoying paste confirmation added on iOS 16

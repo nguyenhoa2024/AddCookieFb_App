@@ -44,11 +44,14 @@ end
 --   jb  : tweak FBTokenExport serve 127.0.0.1:46980 (text "cookie|token").
 --   nojb: app  FBTokenReader  serve 127.0.0.1:46981 (JSON {cookie,token,all_cookie_token}; keepalive audio -> song khi XXTouch foreground).
 --   Ca 2 deu HTTP localhost -> lua giong het. Fallback: clipboard (pasteboard.read) / M.set_token()/FARM M.TOKEN_SAN.
-local function _tok_from_payload(s)                    -- text "cookie|token" HOAC JSON -> token (bat dau EAA)
+local function _tok_from_payload(s)                    -- text "cookie|token" HOAC JSON -> token (bat dau EAA, ko dinh rac)
   if type(s) ~= "string" then return nil end
-  local tok = s:gsub("%s+$", ""):match("([^|]*)$")     -- text: phan sau dau |
-  if not (tok and tok:find("^EAA")) then               -- JSON: all_cookie_token="cookie|token" hoac "token":"EAA..."
-    tok = s:match('"all_cookie_token"%s*:%s*"[^"]*|([^"]*)"') or s:match('"token"%s*:%s*"(EAA[^"]*)"')
+  s = s:gsub("%s+$", "")
+  local tok
+  if s:find("^%s*{") then                              -- JSON {cookie,token,all_cookie_token}: bat trong dau " (ko lo "})
+    tok = s:match('"token"%s*:%s*"(EAA[^"]*)"') or s:match('"all_cookie_token"%s*:%s*"[^"]*|(EAA[^"]*)"')
+  else                                                 -- text cookie|token: token o cuoi, sau dau | cuoi
+    tok = s:match("([^|]*)$")
   end
   if tok and tok:find("^EAA") and #tok >= 30 then return tok end
   return nil

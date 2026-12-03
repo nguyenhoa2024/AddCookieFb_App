@@ -13,6 +13,7 @@
 #import <unistd.h>
 #import <errno.h>
 #import <string.h>
+#import <stdlib.h>
 #import <AVFoundation/AVFoundation.h>
 
 // ============================================================================
@@ -270,6 +271,16 @@ static NSData *downloadImage(NSString *url, NSInteger *codeOut){
     dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW,(int64_t)30*NSEC_PER_SEC));
     if (codeOut) *codeOut=code;
     return out;
+}
+// URL anh LAN mac dinh khi Up AVT khong truyen URL (server pinterest LAN tra anh ngau nhien).
+#define DEFAULT_AVT_URL @"http://192.168.4.251:3001/pinterest/api/photos"
+// Caption ngau nhien cho AVT (tranh FB chong trung noi dung); kem 1 so ngau nhien cho doc nhat.
+static NSString *randomCaption(void){
+    NSArray *caps=@[@"Ảnh mới nè 📸", @"Cập nhật avatar ✨", @"Thay hình chút nào 💫", @"Avatar mới 🌸",
+                    @"Hình mới toanh 😍", @"Chút nắng cho ngày mới ☀️", @"Mới mẻ tí 🍃", @"Năng lượng tích cực 💐",
+                    @"Góc nhỏ bình yên 🌿", @"Một ngày vui vẻ 🌈"];
+    NSString *c=caps[arc4random_uniform((uint32_t)caps.count)];
+    return [NSString stringWithFormat:@"%@ %u", c, (unsigned)(arc4random_uniform(9000)+1000)];
 }
 // Multipart upload bytes anh -> /me/photos?published=<...> ; tra body, *statusOut=code.
 static NSString *fbUploadPhotoData(NSData *img, BOOL published, NSInteger *statusOut){
@@ -697,7 +708,7 @@ static void startKeepAlive(void){
         @[@"Vào nhóm (join)",           @"https://www.facebook.com/share/g/XXXX/", @"",   @"Object = ID số HOẶC link (web/phone/share/vanity) → bấm 'Join nhóm' (tự resolve ra id; group cần duyệt = gửi yêu cầu, trả true)"],
         @[@"Share link lên tường",      @"",   @"https://www.facebook.com/reel/123",     @"POST  me/feed link=…   → bấm 'Share'"],
         @[@"Check AVT (có ảnh chưa)",   @"",                        @"",                 @"GET  me?fields=picture → bấm 'Check AVT' (có 't39.30808' = đã có avatar)"],
-        @[@"Upload AVT (public/LAN)",   @"",   @"http://192.168.4.251:3001/pinterest/api/photos", @"Text = URL ảnh public HOẶC server LAN → bấm 'Upload AVT'. App tự tải ảnh rồi multipart up (LAN 192.168.* OK). Object = caption"],
+        @[@"Upload AVT (bỏ trống = LAN)", @"",   @"",                 @"Bấm 'Upload AVT' luôn: Text TRỐNG → tự lấy ảnh LAN mặc định; Object TRỐNG → caption random. Muốn tự chọn: Text = URL ảnh (public/LAN 192.168.*), Object = caption."],
     ];
     for (NSArray *s in samples){
         NSString *name=s[0], *ob=s[1], *tx=s[2], *desc=s[3];
@@ -748,16 +759,16 @@ static void startKeepAlive(void){
 - (void)doUploadAvt{
     [self.view endEditing:YES];
     NSString *src=[self txt];
-    if (![src hasPrefix:@"http"]){ [self toast:@"❌ Ô Text: dán URL ảnh (public HOẶC server LAN http://192.168…)"]; return; }
-    NSString *cap=[self obj];
-    self.out.text=[NSString stringWithFormat:@"… Upload AVT\nB1: app tải ảnh từ %@", src];
+    if (![src hasPrefix:@"http"]) src=DEFAULT_AVT_URL;     // khong truyen URL => lay anh LAN mac dinh
+    NSString *cap=[self obj].length?[self obj]:randomCaption();   // khong nhap caption => random
+    self.out.text=[NSString stringWithFormat:@"… Upload AVT\nB1: app tải ảnh từ %@\ncaption: %@", src, cap];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         NSInteger dc=0; NSData *img=downloadImage(src,&dc);
         if (img.length<500){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Upload AVT\n❌ Tải ảnh FAIL [HTTP %ld] (%lu bytes)\n%@\n(kiểm URL/mạng LAN có tới không)",(long)dc,(unsigned long)img.length,src]; }); return; }
         NSInteger c1=0; NSString *r1=fbUploadPhotoData(img,NO,&c1);
         NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9]+)\"");
         if (!pid.length){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Upload AVT\n(tải %lu bytes OK)\n❌ B2 upload /me/photos FAIL [HTTP %ld]\n%@",(unsigned long)img.length,(long)c1,r1]; }); return; }
-        NSDictionary *pr=cap.length?@{@"photo":pid,@"caption":cap}:@{@"photo":pid};
+        NSDictionary *pr=@{@"photo":pid,@"caption":cap};
         NSInteger c2=0; NSString *r2=fbCall(@"POST",@"me/picture",pr,&c2);
         dispatch_async(dispatch_get_main_queue(), ^{
             self.out.text=[NSString stringWithFormat:@"Upload AVT (tải %lu bytes)\nB2 photo_id=%@ [HTTP %ld]\nB3 set /me/picture [HTTP %ld]\n%@\n\n=> %@",
@@ -1004,10 +1015,11 @@ static void startKeepAlive(void){
 - (void)doAvtPage{
     if (!self.selTok.length){ [self toast:@"❌ Tải + chọn Page trước"]; return; }
     NSString *src=[self msg];
-    if (![src hasPrefix:@"http"]){ [self toast:@"❌ Ô dưới: dán URL ảnh (public HOẶC LAN http://192.168…)"]; return; }
+    if (![src hasPrefix:@"http"]) src=DEFAULT_AVT_URL;     // khong truyen URL => anh LAN mac dinh
+    NSString *cap=[self obj].length?[self obj]:randomCaption();   // caption random neu khong nhap
     NSString *tok=self.selTok, *nm=self.selName;
     [self.view endEditing:YES];
-    self.out.text=[NSString stringWithFormat:@"… Up AVT Page %@\nB1: tải ảnh từ %@", nm, src];
+    self.out.text=[NSString stringWithFormat:@"… Up AVT Page %@\nB1: tải ảnh từ %@\ncaption: %@", nm, src, cap];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         gActToken=tok;   // page token
         NSInteger dc=0; NSData *img=downloadImage(src,&dc);
@@ -1015,7 +1027,7 @@ static void startKeepAlive(void){
         gActToken=tok; NSInteger c1=0; NSString *r1=fbUploadPhotoData(img,NO,&c1);   // me/photos = page khi dung page token
         NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9]+)\"");
         if (!pid.length){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Up AVT Page\n(tải %lu bytes)\n❌ B2 me/photos FAIL [HTTP %ld]\n%@",(unsigned long)img.length,(long)c1,r1]; }); return; }
-        gActToken=tok; NSInteger c2=0; NSString *r2=fbCall(@"POST",@"me/picture",@{@"photo":pid},&c2);
+        gActToken=tok; NSInteger c2=0; NSString *r2=fbCall(@"POST",@"me/picture",@{@"photo":pid,@"caption":cap},&c2);
         dispatch_async(dispatch_get_main_queue(), ^{
             self.out.text=[NSString stringWithFormat:@"Up AVT Page %@ (tải %lu bytes)\nphoto_id=%@ [HTTP %ld]\nset me/picture [HTTP %ld]\n%@\n\n=> %@",
                 nm,(unsigned long)img.length,pid,(long)c1,(long)c2,r2,(c2==200?@"✅ Đã set avatar Page":@"❌ Set thất bại")];

@@ -164,10 +164,20 @@ static NSString *gCookie=@"", *gToken=@"", *gSrc=@"";
 // Token dang DUNG de goi API: acc goc (gToken) HOAC page token (sau khi chon o nut Pages).
 static NSString *gActToken=@"", *gActLabel=@"Acc chính";
 static NSString *actToken(void){ return gActToken.length?gActToken:gToken; }   // fallback acc
-static void refreshToken(void){
+// Doc lai cookie|token tu container, CO throttle (tranh doc keychain/file moi request tu farm).
+// force=YES bo qua cache; neu chua co token (chua login) thi luon doc lai de bat token ngay khi co.
+// KHONG dung toi gActToken/gActLabel -> server poll khong lam reset token Page dang chon.
+static NSTimeInterval gLastLoad=0;
+static void loadCookieToken(BOOL force){
+    NSTimeInterval now=[NSDate timeIntervalSinceReferenceDate];
+    if (!force && gToken.length && (now-gLastLoad)<15.0) return;   // cache 15s khi da co token
     NSString *ck=nil,*tk=nil,*sr=nil; getCookieToken(&ck,&tk,&sr);
     gCookie=ck?:@""; gToken=tk?:@""; gSrc=sr?:@"";
-    gActToken=gToken; gActLabel=@"Acc chính";   // Lam moi = doc keychain => LUON ve token ACC goc (khong phai page)
+    gLastLoad=now;
+}
+static void refreshToken(void){                 // UI "Làm mới": doc lai NGAY + ve token ACC goc
+    loadCookieToken(YES);
+    gActToken=gToken; gActLabel=@"Acc chính";   // Lam moi = LUON ve token ACC (khong phai page)
 }
 
 // ============================================================================
@@ -179,14 +189,18 @@ static NSString *urlenc(NSString *s){
         @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~"];
     return [s stringByAddingPercentEncodingWithAllowedCharacters:ok] ?: @"";
 }
-// UA app FB that (HWMachine + iOS lay tu device). Khop device cang tot.
+// UA app FB that (HWMachine + iOS lay tu device). HW/OS khong doi luc chay -> cache 1 lan.
 static NSString *fbUA(void){
-    struct utsname u; uname(&u);
-    NSString *hw=[NSString stringWithUTF8String:u.machine];
-    NSString *os=[[UIDevice currentDevice].systemVersion stringByReplacingOccurrencesOfString:@"." withString:@"_"];
-    return [NSString stringWithFormat:
-        @"[FBAN/FBIOS;FBAV/588.1.0.66.71;FBBV/1119078847;FBDV/%@;FBMD/iPhone;FBSN/iOS;FBSV/%@;FBSS/3;FBID/phone;FBLC/vi_VN;FBOP/5;FBRV/0]",
-        hw, os];
+    static NSString *ua=nil; static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        struct utsname u; uname(&u);
+        NSString *hw=[NSString stringWithUTF8String:u.machine];
+        NSString *os=[[UIDevice currentDevice].systemVersion stringByReplacingOccurrencesOfString:@"." withString:@"_"];
+        ua=[NSString stringWithFormat:
+            @"[FBAN/FBIOS;FBAV/588.1.0.66.71;FBBV/1119078847;FBDV/%@;FBMD/iPhone;FBSN/iOS;FBSV/%@;FBSS/3;FBID/phone;FBLC/vi_VN;FBOP/5;FBRV/0]",
+            hw, os];
+    });
+    return ua;
 }
 // Goi dong bo (tren background thread). method GET/POST/DELETE. params -> query (GET) hoac body (POST/DELETE).
 // Tra body string; *statusOut = HTTP code (0 = loi mang/-1 err).
@@ -367,7 +381,7 @@ static NSString *fbUploadPhotoData(NSData *img, BOOL published, NSInteger *statu
 // PHAN 3: HTTP server 127.0.0.1:9090 (JSON) + audio keepalive (port RIENG, tranh dung 46980 cua tweak cu)
 // ============================================================================
 static NSString *buildJSON(void){
-    refreshToken();
+    loadCookieToken(NO);        // throttle 15s, KHONG reset gActToken (page token giu nguyen khi farm poll)
     NSString *all=(gCookie.length||gToken.length)?[NSString stringWithFormat:@"%@|%@",gCookie,gToken]:@"";
     NSDictionary *o=@{ @"cookie":gCookie?:@"", @"token":gToken?:@"", @"all_cookie_token":all };
     NSData *jd=[NSJSONSerialization dataWithJSONObject:o options:0 error:nil];

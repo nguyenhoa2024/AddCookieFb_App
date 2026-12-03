@@ -403,6 +403,10 @@ static void startKeepAlive(void){
     ]];
     UIStackView *acts3=[self row:@[
         [self btn:@"Join nhom" sel:@selector(doJoinGroup) color:green],
+        [self btn:@"Check AVT" sel:@selector(doCheckAvt) color:purple],
+        [self btn:@"Upload AVT" sel:@selector(doUploadAvt) color:green],
+    ]];
+    UIStackView *acts4=[self row:@[
         [self btn:@"📖 API mau" sel:@selector(doSamples) color:orange],
         [self btn:@"GET custom" sel:@selector(doCustomGet) color:gray],
     ]];
@@ -413,7 +417,7 @@ static void startKeepAlive(void){
     self.out.layer.cornerRadius=10; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
 
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[
-        title, card, tokRow, self.objField, self.textField, reacts, acts1, acts2, acts3 ]];
+        title, card, tokRow, self.objField, self.textField, reacts, acts1, acts2, acts3, acts4 ]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=8;
     v.translatesAutoresizingMaskIntoConstraints=NO; self.out.translatesAutoresizingMaskIntoConstraints=NO;
     [self.view addSubview:v]; [self.view addSubview:self.out];
@@ -495,6 +499,8 @@ static void startKeepAlive(void){
         @[@"Follow user",               @"UID",                     @"",                 @"POST  {uid}/subscribers   → bam 'Follow'"],
         @[@"Vao nhom (join)",           @"https://www.facebook.com/share/g/XXXX/", @"",   @"Object = ID so HOAC link (web/phone/share/vanity) → bam 'Join nhom' (tu resolve ra id; group can duyet = gui yeu cau, tra true)"],
         @[@"Share link len tuong",      @"",   @"https://www.facebook.com/reel/123",     @"POST  me/feed link=...   → bam 'Share'"],
+        @[@"Check AVT (co anh chua)",   @"",                        @"",                 @"GET  me?fields=picture → bam 'Check AVT' (co 't39.30808' = da co avatar)"],
+        @[@"Upload AVT tu URL",         @"",   @"https://i.imgur.com/xxxxx.jpg",         @"Text = URL anh CONG KHAI → bam 'Upload AVT' (/me/photos?published=false → /me/picture). Object = caption (tuy chon)"],
     ];
     for (NSArray *s in samples){
         NSString *name=s[0], *ob=s[1], *tx=s[2], *desc=s[3];
@@ -526,6 +532,40 @@ static void startKeepAlive(void){
 - (void)doShare{ if (![self txt].length){ [self toast:@"❌ Nhap Link vao o duoi truoc"]; return; }
     [self run:@"Share" method:@"POST" path:@"me/feed" params:@{@"link":[self txt]}]; }
 - (void)doCustomGet{ NSString *o=[self needObj]; if (!o) return; [self run:@"GET custom" method:@"GET" path:o params:nil]; }
+// Check AVT: GET /{id or me}?fields=picture -> anh that nam album t39.30808-1 -> co avatar.
+- (void)doCheckAvt{
+    [self.view endEditing:YES];
+    NSString *who=[self obj].length?[self obj]:@"me";
+    self.out.text=[NSString stringWithFormat:@"… Check AVT: GET %@?fields=picture", who];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        NSInteger code=0; NSString *res=fbCall(@"GET",[NSString stringWithFormat:@"%@?fields=picture",who],nil,&code);
+        BOOL has=([res rangeOfString:@"t39.30808"].location!=NSNotFound);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.out.text=[NSString stringWithFormat:@"Check AVT (%@)\n[HTTP %ld]\n%@\n\n=> %@", who, (long)code, res,
+                has?@"✅ DA CO avatar (album t39.30808)":@"❌ CHUA co avatar (silhouette) hoac khong doc duoc"];
+        });
+    });
+}
+// Upload AVT: o Text = URL ANH CONG KHAI (FB fetch server-side, URL LAN khong duoc).
+//   POST /me/photos?url=..&published=false -> photo_id -> POST /me/picture photo=<photo_id> (caption = o Object neu co).
+- (void)doUploadAvt{
+    [self.view endEditing:YES];
+    NSString *src=[self txt];
+    if (![src hasPrefix:@"http"]){ [self toast:@"❌ O Text: dan URL anh CONG KHAI (http...). URL LAN 192.168.* FB khong fetch duoc"]; return; }
+    NSString *cap=[self obj];
+    self.out.text=@"… Upload AVT buoc 1: POST /me/photos?published=false";
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        NSInteger c1=0; NSString *r1=fbCall(@"POST",[NSString stringWithFormat:@"me/photos?url=%@&published=false",urlenc(src)],nil,&c1);
+        NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9]+)\"");
+        if (!pid.length){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Upload AVT\n❌ Buoc 1 FAIL [HTTP %ld]\n%@",(long)c1,r1]; }); return; }
+        NSDictionary *pr=cap.length?@{@"photo":pid,@"caption":cap}:@{@"photo":pid};
+        NSInteger c2=0; NSString *r2=fbCall(@"POST",@"me/picture",pr,&c2);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.out.text=[NSString stringWithFormat:@"Upload AVT\nBuoc1 photo_id=%@ [HTTP %ld]\nBuoc2 set /me/picture [HTTP %ld]\n%@\n\n=> %@",
+                pid,(long)c1,(long)c2,r2, (c2==200?@"✅ Da set avatar":@"❌ Set that bai")];
+        });
+    });
+}
 // Vao nhom: POST {GROUP_ID}/members member=<uid cua chinh acc>. group mo = vao luon; group can duyet = gui yeu cau (true).
 // Object nhan ID so HOAC link (web/phone/share/vanity) -> tu resolve ra id so (resolveGroupId) tren background.
 - (void)doJoinGroup{

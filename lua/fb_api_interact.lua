@@ -356,6 +356,23 @@ local function _upload_photo(src, published, caption)
 end
 M.upload_photo = _upload_photo
 
+-- URL avatar hien tai (default /me). b-graph thu picture ve URL string (is_silhouette KHONG lay duoc).
+function M.avatar_url(id)
+  local r = _call("GET", "/" .. (id or "me"), { fields = "picture" })
+  if type(r) ~= "table" then return nil end
+  local p = r.picture
+  if type(p) == "string" then return p end
+  if type(p) == "table" and type(p.data) == "table" then return p.data.url end
+  return nil
+end
+-- Da co AVT that chua? Anh that nam album t39.30808-1 -> url chua "t39.30808".
+-- KHONG doc duoc url -> tra true (coi nhu CO) de khoi ghi de nham [[fb-interact-rest-api-first-party-token]].
+function M.has_avatar(id)
+  local url = M.avatar_url(id)
+  if type(url) ~= "string" then return true, nil end
+  return url:find("t39%.30808") ~= nil, url
+end
+
 -- Set avatar + caption (upload unpublished -> /me/picture)
 function M.avatar(src, caption)
   local r = _upload_photo(src, false)

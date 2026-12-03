@@ -509,13 +509,23 @@ static void startKeepAlive(void){
     ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2, self.view.bounds.size.height-60, 1, 1);
     [self presentViewController:ac animated:YES completion:nil];
 }
+// Object RONG ma goi API object-scope -> path thanh "/likes" -> FB 400 "Object 'likes' does not exist".
+// Chan truoc + bao ro thay vi de FB tra 400 kho hieu.
+- (NSString *)needObj{
+    NSString *o=[self obj];
+    if (!o.length){ [self toast:@"❌ Nhap Object ID / UID vao o tren truoc"]; return nil; }
+    return o;
+}
 - (void)doMe{ [self run:@"GET /me" method:@"GET" path:@"me?fields=id,name,email" params:nil]; }
-- (void)doComment{ [self run:@"Comment" method:@"POST" path:[NSString stringWithFormat:@"%@/comments",[self obj]] params:@{@"message":[self txt]}]; }
-- (void)doLike{ [self run:@"Like" method:@"POST" path:[NSString stringWithFormat:@"%@/likes",[self obj]] params:nil]; }
-- (void)doUnlike{ [self run:@"Unlike" method:@"DELETE" path:[NSString stringWithFormat:@"%@/likes",[self obj]] params:nil]; }
-- (void)doFollow{ [self run:@"Follow" method:@"POST" path:[NSString stringWithFormat:@"%@/subscribers",[self obj]] params:nil]; }
-- (void)doShare{ [self run:@"Share" method:@"POST" path:@"me/feed" params:@{@"link":[self txt]}]; }
-- (void)doCustomGet{ [self run:@"GET custom" method:@"GET" path:[self obj] params:nil]; }
+- (void)doComment{ NSString *o=[self needObj]; if (!o) return;
+    if (![self txt].length){ [self toast:@"❌ Nhap noi dung comment vao o duoi"]; return; }
+    [self run:@"Comment" method:@"POST" path:[NSString stringWithFormat:@"%@/comments",o] params:@{@"message":[self txt]}]; }
+- (void)doLike{ NSString *o=[self needObj]; if (!o) return; [self run:@"Like" method:@"POST" path:[NSString stringWithFormat:@"%@/likes",o] params:nil]; }
+- (void)doUnlike{ NSString *o=[self needObj]; if (!o) return; [self run:@"Unlike" method:@"DELETE" path:[NSString stringWithFormat:@"%@/likes",o] params:nil]; }
+- (void)doFollow{ NSString *o=[self needObj]; if (!o) return; [self run:@"Follow" method:@"POST" path:[NSString stringWithFormat:@"%@/subscribers",o] params:nil]; }
+- (void)doShare{ if (![self txt].length){ [self toast:@"❌ Nhap Link vao o duoi truoc"]; return; }
+    [self run:@"Share" method:@"POST" path:@"me/feed" params:@{@"link":[self txt]}]; }
+- (void)doCustomGet{ NSString *o=[self needObj]; if (!o) return; [self run:@"GET custom" method:@"GET" path:o params:nil]; }
 // Vao nhom: POST {GROUP_ID}/members member=<uid cua chinh acc>. group mo = vao luon; group can duyet = gui yeu cau (true).
 // Object nhan ID so HOAC link (web/phone/share/vanity) -> tu resolve ra id so (resolveGroupId) tren background.
 - (void)doJoinGroup{
@@ -540,7 +550,7 @@ static void startKeepAlive(void){
         });
     });
 }
-- (void)react:(NSString *)type{ [self run:[@"React " stringByAppendingString:type] method:@"POST" path:[NSString stringWithFormat:@"%@/reactions",[self obj]] params:@{@"type":type}]; }
+- (void)react:(NSString *)type{ NSString *o=[self needObj]; if (!o) return; [self run:[@"React " stringByAppendingString:type] method:@"POST" path:[NSString stringWithFormat:@"%@/reactions",o] params:@{@"type":type}]; }
 - (void)rLike{ [self react:@"LIKE"]; }
 - (void)rLove{ [self react:@"LOVE"]; }
 - (void)rHaha{ [self react:@"HAHA"]; }

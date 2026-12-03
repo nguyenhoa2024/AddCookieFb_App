@@ -297,8 +297,9 @@ static NSString *extractObjectId(NSString *s){
     NSString *fb=firstGroup(s,@"fbid=([0-9]+)");         if (fb) return fb; // photo
     NSString *rl=firstGroup(s,@"/reel/([0-9]+)");        if (rl) return rl;
     NSString *vv=firstGroup(s,@"[?&]v=([0-9]+)");        if (vv) return vv; // watch?v=
-    NSString *vd=firstGroup(s,@"/videos?/([0-9]+)");     if (vd) return vd;
-    NSString *ps=firstGroup(s,@"/posts/([0-9]+)");       if (ps) return ps;
+    NSString *vd=firstGroup(s,@"/videos?/(?:[^/?]+/)?([0-9]+)"); if (vd) return vd;   // /videos/<slug>/<id> hoac /videos/<id>
+    NSString *ps=firstGroup(s,@"/posts/(?:[^/?]+/)?([0-9]+)");   if (ps) return ps;   // /posts/<slug>/<id> (vanity+slug) hoac /posts/<id>
+    NSString *pl=firstGroup(s,@"/permalink/([0-9]+)");   if (pl) return pl;           // groups/.../permalink/<id>
     NSString *js=firstGroup(s,@"\"story_fbid\":\"?([0-9]+)");
     NSString *jo=firstGroup(s,@"\"(?:actor_id|page_id|owner_id)\":\"?([0-9]+)");
     if (js && jo) return [NSString stringWithFormat:@"%@_%@",jo,js];

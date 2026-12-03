@@ -298,9 +298,11 @@ static void startKeepAlive(void){
     [b setTitle:title forState:0];
     [b setTitleColor:[UIColor whiteColor] forState:0];
     b.backgroundColor=color; b.titleLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    b.layer.cornerRadius=8; b.titleLabel.adjustsFontSizeToFitWidth=YES; b.titleLabel.minimumScaleFactor=0.6;
+    b.layer.cornerRadius=10; b.titleLabel.adjustsFontSizeToFitWidth=YES; b.titleLabel.minimumScaleFactor=0.55;
+    b.titleLabel.textAlignment=NSTextAlignmentCenter;
+    b.layer.shadowColor=[UIColor blackColor].CGColor; b.layer.shadowOpacity=0.12; b.layer.shadowRadius=2; b.layer.shadowOffset=CGSizeMake(0,1);
     [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
-    [b.heightAnchor constraintEqualToConstant:40].active=YES;
+    [b.heightAnchor constraintEqualToConstant:42].active=YES;
     return b;
 }
 - (UIStackView *)row:(NSArray *)views{
@@ -312,6 +314,7 @@ static void startKeepAlive(void){
     UITextField *f=[UITextField new]; f.placeholder=ph; f.borderStyle=UITextBorderStyleRoundedRect;
     f.autocorrectionType=UITextAutocorrectionTypeNo; f.autocapitalizationType=UITextAutocapitalizationTypeNone;
     f.font=[UIFont systemFontOfSize:14]; f.delegate=self; f.clearButtonMode=UITextFieldViewModeWhileEditing;
+    f.backgroundColor=[UIColor secondarySystemBackgroundColor];
     [f.heightAnchor constraintEqualToConstant:40].active=YES;
     return f;
 }
@@ -319,15 +322,35 @@ static void startKeepAlive(void){
 - (void)viewDidLoad{
     [super viewDidLoad];
     self.view.backgroundColor=[UIColor systemBackgroundColor];
-    UIColor *blue=[UIColor colorWithRed:0.03 green:0.4 blue:1 alpha:1];
-    UIColor *green=[UIColor colorWithRed:0.1 green:0.6 blue:0.3 alpha:1];
-    UIColor *purple=[UIColor colorWithRed:0.5 green:0.2 blue:0.8 alpha:1];
-    UIColor *gray=[UIColor colorWithWhite:0.4 alpha:1];
+    UIColor *fbblue=[UIColor colorWithRed:0.09 green:0.47 blue:0.95 alpha:1];
+    UIColor *blue=[UIColor colorWithRed:0.10 green:0.52 blue:1.0 alpha:1];
+    UIColor *green=[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1];
+    UIColor *purple=[UIColor colorWithRed:0.50 green:0.23 blue:0.83 alpha:1];
+    UIColor *orange=[UIColor colorWithRed:0.95 green:0.52 blue:0.10 alpha:1];
+    UIColor *gray=[UIColor colorWithWhite:0.45 alpha:1];
 
-    self.status=[UILabel new]; self.status.numberOfLines=0; self.status.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
-    self.objField=[self field:@"Object ID / UID (vd 123_456 hoac uid follow)"];
-    self.textField=[self field:@"Message / Link / Param (comment, share link...)"];
+    UILabel *title=[UILabel new]; title.text=@"⚡ FB FarmKit"; title.textColor=fbblue;
+    title.font=[UIFont systemFontOfSize:20 weight:UIFontWeightBold];
 
+    // ----- the status card -----
+    self.status=[UILabel new]; self.status.numberOfLines=0;
+    self.status.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
+    UIView *card=[UIView new]; card.backgroundColor=[UIColor secondarySystemBackgroundColor]; card.layer.cornerRadius=10;
+    self.status.translatesAutoresizingMaskIntoConstraints=NO; [card addSubview:self.status];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.status.topAnchor constraintEqualToAnchor:card.topAnchor constant:8],
+        [self.status.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-8],
+        [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:10],
+        [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-10],
+    ]];
+
+    self.objField=[self field:@"Object ID / UID  (vd 123_456, uid follow, hoac path GET custom)"];
+    self.textField=[self field:@"Message / Link / Param  (comment, share link...)"];
+
+    UIStackView *tokRow=[self row:@[
+        [self btn:@"📋 Copy cookie|token" sel:@selector(doCopy) color:fbblue],
+        [self btn:@"🔄 Lam moi" sel:@selector(doRefresh) color:gray],
+    ]];
     UIStackView *reacts=[self row:@[
         [self btn:@"LIKE" sel:@selector(rLike) color:blue],
         [self btn:@"LOVE" sel:@selector(rLove) color:blue],
@@ -347,37 +370,58 @@ static void startKeepAlive(void){
         [self btn:@"GET /me" sel:@selector(doMe)    color:purple],
     ]];
     UIStackView *acts3=[self row:@[
-        [self btn:@"Lam moi token" sel:@selector(doRefresh) color:purple],
-        [self btn:@"GET custom (path o o Object)" sel:@selector(doCustomGet) color:gray],
+        [self btn:@"📖 API mau" sel:@selector(doSamples) color:orange],
+        [self btn:@"GET custom" sel:@selector(doCustomGet) color:gray],
     ]];
 
-    self.out=[UITextView new]; self.out.editable=NO; self.out.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
-    self.out.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1]; self.out.textColor=[UIColor colorWithWhite:0.9 alpha:1];
-    self.out.layer.cornerRadius=8;
+    self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
+    self.out.font=[UIFont monospacedSystemFontOfSize:11.5 weight:UIFontWeightRegular];
+    self.out.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1]; self.out.textColor=[UIColor colorWithWhite:0.92 alpha:1];
+    self.out.layer.cornerRadius=10; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
 
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[
-        self.status, self.objField, self.textField, reacts, acts1, acts2, acts3 ]];
+        title, card, tokRow, self.objField, self.textField, reacts, acts1, acts2, acts3 ]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=8;
     v.translatesAutoresizingMaskIntoConstraints=NO; self.out.translatesAutoresizingMaskIntoConstraints=NO;
     [self.view addSubview:v]; [self.view addSubview:self.out];
     UILayoutGuide *g=self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [v.topAnchor constraintEqualToAnchor:g.topAnchor constant:10],
+        [v.topAnchor constraintEqualToAnchor:g.topAnchor constant:8],
         [v.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:10],
         [v.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-10],
-        [self.out.topAnchor constraintEqualToAnchor:v.bottomAnchor constant:10],
+        [self.out.topAnchor constraintEqualToAnchor:v.bottomAnchor constant:8],
         [self.out.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:10],
         [self.out.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-10],
-        [self.out.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-10],
+        [self.out.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-8],
+        [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:140],
     ]];
     [self doRefresh];
+}
+// mini toast giua duoi man
+- (void)toast:(NSString *)msg{
+    UILabel *l=[UILabel new]; l.text=msg; l.textColor=[UIColor whiteColor];
+    l.backgroundColor=[[UIColor blackColor] colorWithAlphaComponent:0.85];
+    l.textAlignment=NSTextAlignmentCenter; l.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    l.numberOfLines=0; l.layer.cornerRadius=10; l.clipsToBounds=YES;
+    l.translatesAutoresizingMaskIntoConstraints=NO; [self.view addSubview:l];
+    [NSLayoutConstraint activateConstraints:@[
+        [l.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [l.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-24],
+        [l.widthAnchor constraintLessThanOrEqualToAnchor:self.view.widthAnchor multiplier:0.86],
+        [l.heightAnchor constraintGreaterThanOrEqualToConstant:40],
+    ]];
+    l.alpha=0;
+    [UIView animateWithDuration:0.2 animations:^{ l.alpha=1; } completion:^(BOOL f){
+        [UIView animateWithDuration:0.3 delay:1.4 options:0 animations:^{ l.alpha=0; } completion:^(BOOL f2){ [l removeFromSuperview]; }];
+    }];
 }
 - (BOOL)textFieldShouldReturn:(UITextField *)tf{ [tf resignFirstResponder]; return YES; }
 
 - (void)showStatus{
-    NSString *th=gToken.length>14?[gToken substringToIndex:14]:gToken;
-    self.status.text=[NSString stringWithFormat:@"token_len=%lu (%@) head=%@…\ncookie_len=%lu  |  API: 127.0.0.1:9090",
-        (unsigned long)gToken.length, gSrc, th, (unsigned long)gCookie.length];
+    NSString *th=gToken.length>18?[gToken substringToIndex:18]:gToken;
+    NSString *ok=gToken.length?@"✅":@"❌";
+    self.status.text=[NSString stringWithFormat:@"%@ token=%lu (%@)  %@…\ncookie=%lu  •  server 127.0.0.1:9090",
+        ok,(unsigned long)gToken.length, gSrc, th, (unsigned long)gCookie.length];
 }
 // Goi API tren background -> in ket qua len out (main thread).
 - (void)run:(NSString *)label method:(NSString *)m path:(NSString *)p params:(NSDictionary *)pr{
@@ -394,7 +438,43 @@ static void startKeepAlive(void){
 - (NSString *)obj{ return [self.objField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] ?: @""; }
 - (NSString *)txt{ return self.textField.text ?: @""; }
 
-- (void)doRefresh{ refreshToken(); [self showStatus]; self.out.text=@"Da lam moi token tu container FB.\nNhap Object ID + Text roi bam nut de test API."; }
+- (void)doRefresh{ refreshToken(); [self showStatus]; self.out.text=@"San sang. Nhap Object ID + Text roi bam nut,\nhoac bam '📖 API mau' de xem vi du (tu dien san o)."; }
+- (void)doCopy{
+    NSString *p=(gCookie.length||gToken.length)?[NSString stringWithFormat:@"%@|%@",gCookie,gToken]:@"";
+    if (p.length){ [UIPasteboard generalPasteboard].string=p; [self toast:@"✅ Da copy cookie|token vao clipboard"]; }
+    else { refreshToken(); [self showStatus]; [self toast:@"❌ Chua co token (FB da dang nhap chua?)"]; }
+}
+// Danh sach API mau: {ten, obj-prefill, text-prefill, mo ta + nut can bam}
+- (void)doSamples{
+    [self.view endEditing:YES];
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"📖 API mau"
+        message:@"Chon 1 vi du → tu dien san o Object/Text, roi bam nut tuong ung de chay" preferredStyle:UIAlertControllerStyleActionSheet];
+    NSArray *samples=@[
+        @[@"GET /me (id,name,email)",   @"me?fields=id,name,email",                      @"", @"GET  me?fields=id,name,email   → bam 'GET custom'"],
+        @[@"GET quyen token",           @"me/permissions",                              @"", @"GET  me/permissions   → bam 'GET custom'"],
+        @[@"GET pages cua acc",         @"me/accounts?fields=id,name,access_token",     @"", @"GET  me/accounts   → bam 'GET custom'"],
+        @[@"GET reaction 1 bai",        @"POST_ID?fields=reactions.summary(true).limit(0)", @"", @"doi POST_ID → bam 'GET custom' (xem viewer_reaction)"],
+        @[@"GET comments 1 bai",        @"POST_ID/comments?fields=id,message,from",     @"", @"doi POST_ID → bam 'GET custom'"],
+        @[@"Comment vao bai",           @"POST_ID",                 @"Noi dung comment", @"POST  {obj}/comments   → bam 'Comment'"],
+        @[@"Reply comment",             @"COMMENT_ID",              @"Noi dung reply",   @"POST  {COMMENT_ID}/comments   → Object = comment id, bam 'Comment'"],
+        @[@"React LOVE",                @"POST_ID",                 @"",                 @"POST  {obj}/reactions type=LOVE   → bam nut 'LOVE'"],
+        @[@"Like 1 bai",                @"POST_ID",                 @"",                 @"POST  {obj}/likes   → bam 'Like'"],
+        @[@"Follow user",               @"UID",                     @"",                 @"POST  {uid}/subscribers   → bam 'Follow'"],
+        @[@"Share link len tuong",      @"",   @"https://www.facebook.com/reel/123",     @"POST  me/feed link=...   → bam 'Share'"],
+    ];
+    for (NSArray *s in samples){
+        NSString *name=s[0], *ob=s[1], *tx=s[2], *desc=s[3];
+        [ac addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){
+            self.objField.text=ob; self.textField.text=tx;
+            self.out.text=[NSString stringWithFormat:@"📖 MAU: %@\n\n%@\n\nObject = %@\nText   = %@\n\n(Da dien san → bam nut tuong ung de chay)",
+                name, desc, ob.length?ob:@"(trong)", tx.length?tx:@"(trong)"];
+        }]];
+    }
+    [ac addAction:[UIAlertAction actionWithTitle:@"Dong" style:UIAlertActionStyleCancel handler:nil]];
+    ac.popoverPresentationController.sourceView=self.view;
+    ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2, self.view.bounds.size.height-60, 1, 1);
+    [self presentViewController:ac animated:YES completion:nil];
+}
 - (void)doMe{ [self run:@"GET /me" method:@"GET" path:@"me?fields=id,name,email" params:nil]; }
 - (void)doComment{ [self run:@"Comment" method:@"POST" path:[NSString stringWithFormat:@"%@/comments",[self obj]] params:@{@"message":[self txt]}]; }
 - (void)doLike{ [self run:@"Like" method:@"POST" path:[NSString stringWithFormat:@"%@/likes",[self obj]] params:nil]; }

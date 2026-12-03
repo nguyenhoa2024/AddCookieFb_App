@@ -93,7 +93,7 @@ Chi tiết + log test LIVE: [`lua/REACTION_API_FINDINGS.md`](lua/REACTION_API_FI
 Thư mục `farmkit/` = app standalone **tách biệt**, KHÔNG đụng FBTokenExport (deb cũ) / FBTokenReader (tipa cũ). Gom 3 thứ trong 1:
 1. **Trích cookie|token** thẳng từ container FB (copy logic đã test của FBTokenReader: `readCookies` binarycookies + `keychainToken` + `fileToken`).
 2. **Gọi API FB native** (`fbCall(method,path,params)`) — host `b-graph.facebook.com`, header `Authorization: OAuth <token>` + UA app FB (HWMachine+iOS từ `uname`/UIDevice). Dùng `NSURLSession` + semaphore (đồng bộ trên background thread).
-3. **UI test tay** (`VC`): ô Object ID/UID + ô Text/Link; hàng nút reaction `LIKE/LOVE/HAHA/WOW/SAD/ANGRY`; nút `Comment/Like/Unlike/Follow/Share/GET me/Lam moi token/GET custom`; `UITextView` in request + `[HTTP code]` + response. Bấm nút → gọi API nền → hiện kết quả ngay.
+3. **UI test tay** (`VC`, đã làm đẹp): header + **status card** (token/cookie/port), nút **📋 Copy cookie|token** (clipboard) + **🔄 Lam moi**; ô Object ID/UID + ô Text/Link; hàng reaction `LIKE/LOVE/HAHA/WOW/SAD/ANGRY`; nút `Comment/Like/Unlike/Follow/Share/GET me`; nút **📖 API mẫu** (action sheet ~11 ví dụ, chọn là tự điền sẵn ô + in mô tả) + `GET custom`; `UITextView` (selectable, in request + `[HTTP code]` + response) + toast. Bấm nút → gọi API nền → hiện kết quả.
 4. Vẫn **serve `127.0.0.1:9090`** (JSON) + **audio keepalive** → token provider cho lua farm (port RIÊNG 9090, không đụng 46980 của deb cũ).
 
 - Bundle id `com.hoaqn.fbfarmkit`, display name **FB FarmKit**. Entitlements = `farmkit/FBFarmKit.entitlements` (keychain-access-groups giả `T84QZS65DQ.platformFamily`).

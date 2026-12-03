@@ -161,12 +161,12 @@ static void getCookieToken(NSString **cookieOut, NSString **tokenOut, NSString *
 // Cache token|cookie hien tai (UI + server dung chung). Refresh = doc lai container.
 static NSString *gCookie=@"", *gToken=@"", *gSrc=@"";
 // Token dang DUNG de goi API: acc goc (gToken) HOAC page token (sau khi chon o nut Pages).
-static NSString *gActToken=@"", *gActLabel=@"Acc chinh";
+static NSString *gActToken=@"", *gActLabel=@"Acc chính";
 static NSString *actToken(void){ return gActToken.length?gActToken:gToken; }   // fallback acc
 static void refreshToken(void){
     NSString *ck=nil,*tk=nil,*sr=nil; getCookieToken(&ck,&tk,&sr);
     gCookie=ck?:@""; gToken=tk?:@""; gSrc=sr?:@"";
-    gActToken=gToken; gActLabel=@"Acc chinh";   // Lam moi = doc keychain => LUON ve token ACC goc (khong phai page)
+    gActToken=gToken; gActLabel=@"Acc chính";   // Lam moi = doc keychain => LUON ve token ACC goc (khong phai page)
 }
 
 // ============================================================================
@@ -432,8 +432,17 @@ static void startKeepAlive(void){
     UIColor *gray=[UIColor colorWithWhite:0.45 alpha:1];
     UIColor *teal=[UIColor colorWithRed:0.0 green:0.55 blue:0.60 alpha:1];
 
-    UILabel *title=[UILabel new]; title.text=@"⚡ Facebook Tool  v2.0"; title.textColor=fbblue;
-    title.font=[UIFont systemFontOfSize:19 weight:UIFontWeightBold];
+    // ----- Header: logo + tiêu đề + Cài đặt / Thông tin -----
+    UILabel *logo=[UILabel new]; logo.text=@"⚡"; logo.font=[UIFont systemFontOfSize:24];
+    logo.backgroundColor=fbblue; logo.textColor=[UIColor whiteColor]; logo.textAlignment=NSTextAlignmentCenter;
+    logo.layer.cornerRadius=11; logo.clipsToBounds=YES;
+    [logo.widthAnchor constraintEqualToConstant:40].active=YES; [logo.heightAnchor constraintEqualToConstant:40].active=YES;
+    UILabel *title=[UILabel new]; title.text=@"Facebook Tool  v2.0"; title.textColor=fbblue;
+    title.font=[UIFont systemFontOfSize:20 weight:UIFontWeightBold];
+    UIButton *bset=[self chip:@"⚙️ Cài đặt" sel:@selector(doSettings)];
+    UIButton *binfo=[self chip:@"ℹ️ Thông tin" sel:@selector(doInfo)];
+    UIStackView *head=[[UIStackView alloc] initWithArrangedSubviews:@[logo,title,[UIView new],bset,binfo]];
+    head.axis=UILayoutConstraintAxisHorizontal; head.alignment=UIStackViewAlignmentCenter; head.spacing=8;
 
     // ----- the status card -----
     self.status=[UILabel new]; self.status.numberOfLines=0;
@@ -448,47 +457,53 @@ static void startKeepAlive(void){
         [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12],
     ]];
 
-    self.objField=[self field:@"Object ID / UID  (vd 123_456, uid follow, hoac path GET custom)"];
-    self.textField=[self field:@"Message / Link / Param  (comment, share link...)"];
+    self.objField=[self field:@"Object ID / UID  (vd 123_456, uid follow, hoặc path GET custom)"];
+    self.textField=[self field:@"Message / Link / Param  (comment, share link…)"];
 
     UIStackView *tokRow=[self row:@[
-        [self btn:@"📋 Copy cookie|token" sel:@selector(doCopy) color:fbblue],
-        [self btn:@"🔄 Lam moi" sel:@selector(doRefresh) color:gray],
+        [self btn:@"📋 Copy cookie | token" sel:@selector(doCopy) color:fbblue],
+        [self btn:@"🔄 Làm mới" sel:@selector(doRefresh) color:gray],
     ]];
+
+    // ----- Chọn cảm xúc -----
+    UIStackView *rhead=[self headRow:@"👍 Chọn cảm xúc" right:[self chip:@"Cảm xúc nhanh ⌄" sel:@selector(doQuickReact)]];
     UIStackView *reacts=[self row:@[
-        [self btn:@"LIKE" sel:@selector(rLike) color:blue],
-        [self btn:@"LOVE" sel:@selector(rLove) color:blue],
-        [self btn:@"HAHA" sel:@selector(rHaha) color:blue],
-        [self btn:@"WOW"  sel:@selector(rWow)  color:blue],
-        [self btn:@"SAD"  sel:@selector(rSad)  color:blue],
-        [self btn:@"ANGRY" sel:@selector(rAngry) color:blue],
+        [self reactBtn:@"👍" label:@"LIKE"  sel:@selector(rLike)],
+        [self reactBtn:@"❤️" label:@"LOVE"  sel:@selector(rLove)],
+        [self reactBtn:@"😆" label:@"HAHA"  sel:@selector(rHaha)],
+        [self reactBtn:@"😮" label:@"WOW"   sel:@selector(rWow)],
+        [self reactBtn:@"😢" label:@"SAD"   sel:@selector(rSad)],
+        [self reactBtn:@"😡" label:@"ANGRY" sel:@selector(rAngry)],
     ]];
+
+    // ----- Chức năng -----
+    UILabel *ahead=[self hdr:@"▦ Chức năng"];
     UIStackView *acts1=[self row:@[
-        [self btn:@"Comment" sel:@selector(doComment) color:green],
-        [self btn:@"Like"    sel:@selector(doLike)    color:green],
-        [self btn:@"Unlike"  sel:@selector(doUnlike)  color:gray],
+        [self btn:@"💬 Comment" sel:@selector(doComment) color:green],
+        [self btn:@"👍 Like"    sel:@selector(doLike)    color:green],
+        [self btn:@"👎 Unlike"  sel:@selector(doUnlike)  color:gray],
     ]];
     UIStackView *acts2=[self row:@[
-        [self btn:@"Follow" sel:@selector(doFollow) color:green],
-        [self btn:@"Share"  sel:@selector(doShare)  color:green],
-        [self btn:@"GET /me" sel:@selector(doMe)    color:purple],
+        [self btn:@"➕ Follow" sel:@selector(doFollow) color:green],
+        [self btn:@"↗️ Share"  sel:@selector(doShare)  color:green],
+        [self btn:@"👤 GET /me" sel:@selector(doMe)    color:purple],
     ]];
     UIStackView *acts3=[self row:@[
-        [self btn:@"Join nhom" sel:@selector(doJoinGroup) color:green],
-        [self btn:@"Check AVT" sel:@selector(doCheckAvt) color:purple],
-        [self btn:@"Upload AVT" sel:@selector(doUploadAvt) color:green],
+        [self btn:@"👥 Join nhóm" sel:@selector(doJoinGroup) color:green],
+        [self btn:@"🛡 Check AVT" sel:@selector(doCheckAvt) color:purple],
+        [self btn:@"☁️ Upload AVT" sel:@selector(doUploadAvt) color:green],
     ]];
     UIStackView *acts4=[self row:@[
         [self btn:@"📄 Trang Page" sel:@selector(doPages) color:teal],
-        [self btn:@"📖 API mau" sel:@selector(doSamples) color:orange],
-        [self btn:@"GET custom" sel:@selector(doCustomGet) color:gray],
+        [self btn:@"📖 API mẫu" sel:@selector(doSamples) color:orange],
+        [self btn:@"</> GET custom" sel:@selector(doCustomGet) color:gray],
     ]];
-    // thanh cong cu log
-    UILabel *logtt=[UILabel new]; logtt.text=@"Log / Ket qua"; logtt.textColor=[UIColor colorWithWhite:0.25 alpha:1];
-    logtt.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    UIButton *bcopy=[self chip:@"Copy" sel:@selector(doCopyLog)];
-    UIButton *bclear=[self chip:@"Clear" sel:@selector(doClearLog)];
-    UIStackView *logbar=[[UIStackView alloc] initWithArrangedSubviews:@[logtt,[UIView new],bcopy,bclear]];
+    // thanh công cụ log
+    UILabel *logtt=[self hdr:@"⬛ Log · Kết quả"];
+    UIButton *bcopy=[self chip:@"📋 Copy" sel:@selector(doCopyLog)];
+    UIButton *bclear=[self chip:@"🗑 Clear" sel:@selector(doClearLog)];
+    UIButton *bfull=[self chip:@"⛶ Fullscreen" sel:@selector(doFullscreen)];
+    UIStackView *logbar=[[UIStackView alloc] initWithArrangedSubviews:@[logtt,[UIView new],bcopy,bclear,bfull]];
     logbar.axis=UILayoutConstraintAxisHorizontal; logbar.spacing=6; logbar.alignment=UIStackViewAlignmentCenter;
 
     self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
@@ -497,7 +512,7 @@ static void startKeepAlive(void){
     self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
 
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[
-        title, card, tokRow, self.objField, self.textField, reacts, acts1, acts2, acts3, acts4, logbar ]];
+        head, card, tokRow, self.objField, self.textField, rhead, reacts, ahead, acts1, acts2, acts3, acts4, logbar ]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=8;
     v.translatesAutoresizingMaskIntoConstraints=NO; self.out.translatesAutoresizingMaskIntoConstraints=NO;
     [self.view addSubview:v]; [self.view addSubview:self.out];
@@ -524,9 +539,85 @@ static void startKeepAlive(void){
     [b addTarget:self action:s forControlEvents:UIControlEventTouchUpInside];
     return b;
 }
-- (void)doCopyLog{ if (self.out.text.length){ [UIPasteboard generalPasteboard].string=self.out.text; [self toast:@"✅ Da copy log"]; } }
+- (void)doCopyLog{ if (self.out.text.length){ [UIPasteboard generalPasteboard].string=self.out.text; [self toast:@"✅ Đã copy log"]; } }
 - (void)doClearLog{ self.out.text=@""; }
-// mo UI rieng cho PAGE
+// tiêu đề section
+- (UILabel *)hdr:(NSString *)t{ UILabel *l=[UILabel new]; l.text=t;
+    l.font=[UIFont systemFontOfSize:15 weight:UIFontWeightBold];
+    l.textColor=[UIColor colorWithRed:0.09 green:0.47 blue:0.95 alpha:1]; return l; }
+// hàng tiêu đề: label trái + view phải
+- (UIStackView *)headRow:(NSString *)t right:(UIView *)r{
+    UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:@[[self hdr:t],[UIView new],r]];
+    s.axis=UILayoutConstraintAxisHorizontal; s.alignment=UIStackViewAlignmentCenter; s.spacing=6; return s; }
+// nút reaction: emoji trên, nhãn dưới (thẻ sáng)
+- (UIButton *)reactBtn:(NSString *)emoji label:(NSString *)lbl sel:(SEL)s{
+    UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];
+    [b setTitle:[NSString stringWithFormat:@"%@\n%@",emoji,lbl] forState:0];
+    [b setTitleColor:[UIColor colorWithRed:0.09 green:0.30 blue:0.55 alpha:1] forState:0];
+    b.titleLabel.numberOfLines=2; b.titleLabel.textAlignment=NSTextAlignmentCenter;
+    b.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    b.backgroundColor=[[UIColor whiteColor] colorWithAlphaComponent:0.92]; b.layer.cornerRadius=10;
+    b.layer.borderWidth=0.5; b.layer.borderColor=[UIColor colorWithRed:0.7 green:0.8 blue:0.95 alpha:1].CGColor;
+    [b addTarget:self action:s forControlEvents:UIControlEventTouchUpInside];
+    [b.heightAnchor constraintEqualToConstant:52].active=YES; return b;
+}
+// ℹ️ Thông tin app
+- (void)doInfo{
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"ℹ️ Facebook Tool v2.0"
+        message:@"Công cụ gọi API Facebook bằng token first-party (EAAAAA).\n\n• Token/cookie đọc trực tiếp từ app FB\n• Server token cho farm: 127.0.0.1:9090\n• 📄 Trang Page: thao tác bằng token của Page\n\nBundle: com.hoaqn.fbfarmkit"
+        preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:ac animated:YES completion:nil];
+}
+// ⚙️ Cài đặt / trạng thái
+- (void)doSettings{
+    NSString *t=actToken();
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"⚙️ Cài đặt / Trạng thái"
+        message:[NSString stringWithFormat:@"Token đang dùng: %@\nĐộ dài: %lu (%@)\nCookie: %lu ký tự\nServer: 127.0.0.1:9090",gActLabel,(unsigned long)t.length,gSrc,(unsigned long)gCookie.length]
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    [ac addAction:[UIAlertAction actionWithTitle:@"🔄 Làm mới token" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self doRefresh]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"📋 Copy cookie|token" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self doCopy]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    ac.popoverPresentationController.sourceView=self.view;
+    ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width-40,60,1,1);
+    [self presentViewController:ac animated:YES completion:nil];
+}
+// ⛶ xem log toàn màn hình
+- (void)doFullscreen{
+    UIViewController *vc=[UIViewController new]; vc.view.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1];
+    UITextView *tv=[UITextView new]; tv.editable=NO; tv.text=self.out.text.length?self.out.text:@"(log trống)";
+    tv.backgroundColor=[UIColor clearColor]; tv.textColor=[UIColor colorWithWhite:0.92 alpha:1];
+    tv.font=[UIFont monospacedSystemFontOfSize:13 weight:UIFontWeightRegular];
+    tv.translatesAutoresizingMaskIntoConstraints=NO; [vc.view addSubview:tv];
+    UIButton *dn=[UIButton buttonWithType:UIButtonTypeSystem]; [dn setTitle:@"✕ Đóng" forState:0];
+    [dn setTitleColor:[UIColor whiteColor] forState:0]; dn.titleLabel.font=[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    dn.translatesAutoresizingMaskIntoConstraints=NO; [vc.view addSubview:dn];
+    [dn addTarget:self action:@selector(dismissModal) forControlEvents:UIControlEventTouchUpInside];
+    UILayoutGuide *g=vc.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [dn.topAnchor constraintEqualToAnchor:g.topAnchor constant:8],
+        [dn.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-14],
+        [tv.topAnchor constraintEqualToAnchor:dn.bottomAnchor constant:6],
+        [tv.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:10],
+        [tv.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-10],
+        [tv.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-10] ]];
+    vc.modalPresentationStyle=UIModalPresentationFullScreen;
+    [self presentViewController:vc animated:YES completion:nil];
+}
+- (void)dismissModal{ [self dismissViewControllerAnimated:YES completion:nil]; }
+// Cảm xúc nhanh: chọn 1 reaction từ menu rồi thả vào Object
+- (void)doQuickReact{
+    NSString *o=[self needObj]; if (!o) return;
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Cảm xúc nhanh"
+        message:[NSString stringWithFormat:@"Thả cảm xúc vào: %@",o] preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSString *r in @[@"LIKE",@"LOVE",@"HAHA",@"WOW",@"SAD",@"ANGRY"])
+        [ac addAction:[UIAlertAction actionWithTitle:r style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self react:r]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    ac.popoverPresentationController.sourceView=self.view;
+    ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width-60,180,1,1);
+    [self presentViewController:ac animated:YES completion:nil];
+}
+// mở UI riêng cho PAGE
 - (void)doPages{
     PageVC *vc=[PageVC new];
     vc.modalPresentationStyle=UIModalPresentationFullScreen;
@@ -555,8 +646,8 @@ static void startKeepAlive(void){
 - (void)showStatus{
     NSString *t=actToken();
     NSString *th=t.length>18?[t substringToIndex:18]:t;
-    NSString *ok=t.length?@"🟢 Online":@"🔴 Chua co token";
-    self.status.text=[NSString stringWithFormat:@"%@  •  Token %lu (%@)\n%@…\nCookie %lu  •  Server 127.0.0.1:9090  •  Dung: %@",
+    NSString *ok=t.length?@"🟢 Online":@"🔴 Chưa có token";
+    self.status.text=[NSString stringWithFormat:@"%@  •  Token %lu (%@)\n%@…\nCookie %lu  •  Server 127.0.0.1:9090  •  Dùng: %@",
         ok,(unsigned long)t.length, gSrc, th, (unsigned long)gCookie.length, gActLabel];
 }
 // Goi API tren background -> in ket qua len out (main thread).
@@ -574,43 +665,43 @@ static void startKeepAlive(void){
 - (NSString *)obj{ return [self.objField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] ?: @""; }
 - (NSString *)txt{ return self.textField.text ?: @""; }
 
-- (void)doRefresh{ refreshToken(); [self showStatus]; self.out.text=@"San sang. Nhap Object ID + Text roi bam nut,\nhoac bam '📖 API mau' de xem vi du (tu dien san o)."; }
+- (void)doRefresh{ refreshToken(); [self showStatus]; self.out.text=@"Sẵn sàng. Nhập Object ID + Text rồi bấm nút,\nhoặc bấm '📖 API mẫu' để xem ví dụ (tự điền sẵn ô)."; }
 - (void)doCopy{
     NSString *tk=actToken();
     NSString *p=(gCookie.length||tk.length)?[NSString stringWithFormat:@"%@|%@",gCookie,tk]:@"";
-    if (p.length){ [UIPasteboard generalPasteboard].string=p; [self toast:[@"✅ Da copy cookie|token — "stringByAppendingString:gActLabel]]; }
-    else { refreshToken(); [self showStatus]; [self toast:@"❌ Chua co token (FB da dang nhap chua?)"]; }
+    if (p.length){ [UIPasteboard generalPasteboard].string=p; [self toast:[@"✅ Đã copy cookie|token — "stringByAppendingString:gActLabel]]; }
+    else { refreshToken(); [self showStatus]; [self toast:@"❌ Chưa có token (FB đã đăng nhập chưa?)"]; }
 }
 // Danh sach API mau: {ten, obj-prefill, text-prefill, mo ta + nut can bam}
 - (void)doSamples{
     [self.view endEditing:YES];
-    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"📖 API mau"
-        message:@"Chon 1 vi du → tu dien san o Object/Text, roi bam nut tuong ung de chay" preferredStyle:UIAlertControllerStyleActionSheet];
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"📖 API mẫu"
+        message:@"Chọn 1 ví dụ → tự điền sẵn ô Object/Text, rồi bấm nút tương ứng để chạy" preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray *samples=@[
-        @[@"GET /me (id,name,email)",   @"me?fields=id,name,email",                      @"", @"GET  me?fields=id,name,email   → bam 'GET custom'"],
-        @[@"GET quyen token",           @"me/permissions",                              @"", @"GET  me/permissions   → bam 'GET custom'"],
-        @[@"GET pages cua acc",         @"me/accounts?fields=id,name,access_token",     @"", @"GET  me/accounts   → bam 'GET custom'"],
-        @[@"GET reaction 1 bai",        @"POST_ID?fields=reactions.summary(true).limit(0)", @"", @"doi POST_ID → bam 'GET custom' (xem viewer_reaction)"],
-        @[@"GET comments 1 bai",        @"POST_ID/comments?fields=id,message,from",     @"", @"doi POST_ID → bam 'GET custom'"],
-        @[@"Comment vao bai",           @"POST_ID",                 @"Noi dung comment", @"POST  {obj}/comments   → bam 'Comment'"],
-        @[@"Reply comment",             @"COMMENT_ID",              @"Noi dung reply",   @"POST  {COMMENT_ID}/comments   → Object = comment id, bam 'Comment'"],
-        @[@"React LOVE",                @"POST_ID",                 @"",                 @"POST  {obj}/reactions type=LOVE   → bam nut 'LOVE'"],
-        @[@"Like 1 bai",                @"POST_ID",                 @"",                 @"POST  {obj}/likes   → bam 'Like'"],
-        @[@"Follow user",               @"UID",                     @"",                 @"POST  {uid}/subscribers   → bam 'Follow'"],
-        @[@"Vao nhom (join)",           @"https://www.facebook.com/share/g/XXXX/", @"",   @"Object = ID so HOAC link (web/phone/share/vanity) → bam 'Join nhom' (tu resolve ra id; group can duyet = gui yeu cau, tra true)"],
-        @[@"Share link len tuong",      @"",   @"https://www.facebook.com/reel/123",     @"POST  me/feed link=...   → bam 'Share'"],
-        @[@"Check AVT (co anh chua)",   @"",                        @"",                 @"GET  me?fields=picture → bam 'Check AVT' (co 't39.30808' = da co avatar)"],
-        @[@"Upload AVT (public/LAN)",   @"",   @"http://192.168.4.251:3001/pinterest/api/photos", @"Text = URL anh public HOAC server LAN → bam 'Upload AVT'. App tu tai anh roi multipart up (LAN 192.168.* OK). Object = caption"],
+        @[@"GET /me (id,name,email)",   @"me?fields=id,name,email",                      @"", @"GET  me?fields=id,name,email   → bấm 'GET custom'"],
+        @[@"GET quyền token",           @"me/permissions",                              @"", @"GET  me/permissions   → bấm 'GET custom'"],
+        @[@"GET pages của acc",         @"me/accounts?fields=id,name,access_token",     @"", @"GET  me/accounts   → bấm 'GET custom'"],
+        @[@"GET reaction 1 bài",        @"POST_ID?fields=reactions.summary(true).limit(0)", @"", @"đổi POST_ID → bấm 'GET custom' (xem viewer_reaction)"],
+        @[@"GET comments 1 bài",        @"POST_ID/comments?fields=id,message,from",     @"", @"đổi POST_ID → bấm 'GET custom'"],
+        @[@"Comment vào bài",           @"POST_ID",                 @"Nội dung comment", @"POST  {obj}/comments   → bấm 'Comment'"],
+        @[@"Reply comment",             @"COMMENT_ID",              @"Nội dung reply",   @"POST  {COMMENT_ID}/comments   → Object = comment id, bấm 'Comment'"],
+        @[@"React LOVE",                @"POST_ID",                 @"",                 @"POST  {obj}/reactions type=LOVE   → bấm nút 'LOVE'"],
+        @[@"Like 1 bài",                @"POST_ID",                 @"",                 @"POST  {obj}/likes   → bấm 'Like'"],
+        @[@"Follow user",               @"UID",                     @"",                 @"POST  {uid}/subscribers   → bấm 'Follow'"],
+        @[@"Vào nhóm (join)",           @"https://www.facebook.com/share/g/XXXX/", @"",   @"Object = ID số HOẶC link (web/phone/share/vanity) → bấm 'Join nhóm' (tự resolve ra id; group cần duyệt = gửi yêu cầu, trả true)"],
+        @[@"Share link lên tường",      @"",   @"https://www.facebook.com/reel/123",     @"POST  me/feed link=…   → bấm 'Share'"],
+        @[@"Check AVT (có ảnh chưa)",   @"",                        @"",                 @"GET  me?fields=picture → bấm 'Check AVT' (có 't39.30808' = đã có avatar)"],
+        @[@"Upload AVT (public/LAN)",   @"",   @"http://192.168.4.251:3001/pinterest/api/photos", @"Text = URL ảnh public HOẶC server LAN → bấm 'Upload AVT'. App tự tải ảnh rồi multipart up (LAN 192.168.* OK). Object = caption"],
     ];
     for (NSArray *s in samples){
         NSString *name=s[0], *ob=s[1], *tx=s[2], *desc=s[3];
         [ac addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){
             self.objField.text=ob; self.textField.text=tx;
-            self.out.text=[NSString stringWithFormat:@"📖 MAU: %@\n\n%@\n\nObject = %@\nText   = %@\n\n(Da dien san → bam nut tuong ung de chay)",
-                name, desc, ob.length?ob:@"(trong)", tx.length?tx:@"(trong)"];
+            self.out.text=[NSString stringWithFormat:@"📖 MẪU: %@\n\n%@\n\nObject = %@\nText   = %@\n\n(Đã điền sẵn → bấm nút tương ứng để chạy)",
+                name, desc, ob.length?ob:@"(trống)", tx.length?tx:@"(trống)"];
         }]];
     }
-    [ac addAction:[UIAlertAction actionWithTitle:@"Dong" style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
     ac.popoverPresentationController.sourceView=self.view;
     ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2, self.view.bounds.size.height-60, 1, 1);
     [self presentViewController:ac animated:YES completion:nil];
@@ -619,17 +710,17 @@ static void startKeepAlive(void){
 // Chan truoc + bao ro thay vi de FB tra 400 kho hieu.
 - (NSString *)needObj{
     NSString *o=[self obj];
-    if (!o.length){ [self toast:@"❌ Nhap Object ID / UID vao o tren truoc"]; return nil; }
+    if (!o.length){ [self toast:@"❌ Nhập Object ID / UID vào ô trên trước"]; return nil; }
     return o;
 }
 - (void)doMe{ [self run:@"GET /me" method:@"GET" path:@"me?fields=id,name,email" params:nil]; }
 - (void)doComment{ NSString *o=[self needObj]; if (!o) return;
-    if (![self txt].length){ [self toast:@"❌ Nhap noi dung comment vao o duoi"]; return; }
+    if (![self txt].length){ [self toast:@"❌ Nhập nội dung comment vào ô dưới"]; return; }
     [self run:@"Comment" method:@"POST" path:[NSString stringWithFormat:@"%@/comments",o] params:@{@"message":[self txt]}]; }
 - (void)doLike{ NSString *o=[self needObj]; if (!o) return; [self run:@"Like" method:@"POST" path:[NSString stringWithFormat:@"%@/likes",o] params:nil]; }
 - (void)doUnlike{ NSString *o=[self needObj]; if (!o) return; [self run:@"Unlike" method:@"DELETE" path:[NSString stringWithFormat:@"%@/likes",o] params:nil]; }
 - (void)doFollow{ NSString *o=[self needObj]; if (!o) return; [self run:@"Follow" method:@"POST" path:[NSString stringWithFormat:@"%@/subscribers",o] params:nil]; }
-- (void)doShare{ if (![self txt].length){ [self toast:@"❌ Nhap Link vao o duoi truoc"]; return; }
+- (void)doShare{ if (![self txt].length){ [self toast:@"❌ Nhập Link vào ô dưới trước"]; return; }
     [self run:@"Share" method:@"POST" path:@"me/feed" params:@{@"link":[self txt]}]; }
 - (void)doCustomGet{ NSString *o=[self needObj]; if (!o) return; [self run:@"GET custom" method:@"GET" path:o params:nil]; }
 // Check AVT: GET /{id or me}?fields=picture -> anh that nam album t39.30808-1 -> co avatar.
@@ -642,7 +733,7 @@ static void startKeepAlive(void){
         BOOL has=([res rangeOfString:@"t39.30808"].location!=NSNotFound);
         dispatch_async(dispatch_get_main_queue(), ^{
             self.out.text=[NSString stringWithFormat:@"Check AVT (%@)\n[HTTP %ld]\n%@\n\n=> %@", who, (long)code, res,
-                has?@"✅ DA CO avatar (album t39.30808)":@"❌ CHUA co avatar (silhouette) hoac khong doc duoc"];
+                has?@"✅ ĐÃ CÓ avatar (album t39.30808)":@"❌ CHƯA có avatar (silhouette) hoặc không đọc được"];
         });
     });
 }
@@ -651,20 +742,20 @@ static void startKeepAlive(void){
 - (void)doUploadAvt{
     [self.view endEditing:YES];
     NSString *src=[self txt];
-    if (![src hasPrefix:@"http"]){ [self toast:@"❌ O Text: dan URL anh (public HOAC server LAN http://192.168...)"]; return; }
+    if (![src hasPrefix:@"http"]){ [self toast:@"❌ Ô Text: dán URL ảnh (public HOẶC server LAN http://192.168…)"]; return; }
     NSString *cap=[self obj];
-    self.out.text=[NSString stringWithFormat:@"… Upload AVT\nB1: app tai anh tu %@", src];
+    self.out.text=[NSString stringWithFormat:@"… Upload AVT\nB1: app tải ảnh từ %@", src];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         NSInteger dc=0; NSData *img=downloadImage(src,&dc);
-        if (img.length<500){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Upload AVT\n❌ Tai anh FAIL [HTTP %ld] (%lu bytes)\n%@\n(kiem URL/mang LAN co toi khong)",(long)dc,(unsigned long)img.length,src]; }); return; }
+        if (img.length<500){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Upload AVT\n❌ Tải ảnh FAIL [HTTP %ld] (%lu bytes)\n%@\n(kiểm URL/mạng LAN có tới không)",(long)dc,(unsigned long)img.length,src]; }); return; }
         NSInteger c1=0; NSString *r1=fbUploadPhotoData(img,NO,&c1);
         NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9]+)\"");
-        if (!pid.length){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Upload AVT\n(tai %lu bytes OK)\n❌ B2 upload /me/photos FAIL [HTTP %ld]\n%@",(unsigned long)img.length,(long)c1,r1]; }); return; }
+        if (!pid.length){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Upload AVT\n(tải %lu bytes OK)\n❌ B2 upload /me/photos FAIL [HTTP %ld]\n%@",(unsigned long)img.length,(long)c1,r1]; }); return; }
         NSDictionary *pr=cap.length?@{@"photo":pid,@"caption":cap}:@{@"photo":pid};
         NSInteger c2=0; NSString *r2=fbCall(@"POST",@"me/picture",pr,&c2);
         dispatch_async(dispatch_get_main_queue(), ^{
-            self.out.text=[NSString stringWithFormat:@"Upload AVT (tai %lu bytes)\nB2 photo_id=%@ [HTTP %ld]\nB3 set /me/picture [HTTP %ld]\n%@\n\n=> %@",
-                (unsigned long)img.length,pid,(long)c1,(long)c2,r2, (c2==200?@"✅ Da set avatar":@"❌ Set that bai")];
+            self.out.text=[NSString stringWithFormat:@"Upload AVT (tải %lu bytes)\nB2 photo_id=%@ [HTTP %ld]\nB3 set /me/picture [HTTP %ld]\n%@\n\n=> %@",
+                (unsigned long)img.length,pid,(long)c1,(long)c2,r2, (c2==200?@"✅ Đã set avatar":@"❌ Set thất bại")];
         });
     });
 }
@@ -674,21 +765,21 @@ static void startKeepAlive(void){
     [self.view endEditing:YES];
     NSString *uid=cuserFromCookie(gCookie);
     if (!uid.length){ refreshToken(); uid=cuserFromCookie(gCookie); }
-    if (!uid.length){ [self toast:@"❌ Chua co uid (cookie c_user). FB da dang nhap chua?"]; return; }
+    if (!uid.length){ [self toast:@"❌ Chưa có uid (cookie c_user). FB đã đăng nhập chưa?"]; return; }
     NSString *in=[self obj];
-    if (!in.length){ [self toast:@"❌ Nhap GROUP ID / link nhom vao o Object"]; return; }
-    self.out.text=[NSString stringWithFormat:@"… Join nhom\nresolve: %@", in];
+    if (!in.length){ [self toast:@"❌ Nhập GROUP ID / link nhóm vào ô Object"]; return; }
+    self.out.text=[NSString stringWithFormat:@"… Join nhóm\nresolve: %@", in];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         NSString *gid=resolveGroupId(in);
         if (!gid.length){
-            dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Join nhom\n❌ Khong resolve duoc GROUP ID tu:\n%@", in]; });
+            dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Join nhóm\n❌ Không resolve được GROUP ID từ:\n%@", in]; });
             return;
         }
         NSString *path=[NSString stringWithFormat:@"%@/members",gid];
         NSInteger code=0; NSString *res=fbCall(@"POST",path,@{@"member":uid},&code);
         if (res.length>4000) res=[res substringToIndex:4000];
         dispatch_async(dispatch_get_main_queue(), ^{
-            self.out.text=[NSString stringWithFormat:@"Join nhom (gid=%@, member=%@)\nPOST %@\n\n[HTTP %ld]\n%@", gid, uid, path, (long)code, res];
+            self.out.text=[NSString stringWithFormat:@"Join nhóm (gid=%@, member=%@)\nPOST %@\n\n[HTTP %ld]\n%@", gid, uid, path, (long)code, res];
         });
     });
 }
@@ -735,9 +826,9 @@ static void startKeepAlive(void){
     UIColor *purple=[UIColor colorWithRed:0.50 green:0.23 blue:0.83 alpha:1];
     UIColor *gray=[UIColor colorWithWhite:0.45 alpha:1];
 
-    UILabel *title=[UILabel new]; title.text=@"📄 Quan ly Page"; title.textColor=teal;
+    UILabel *title=[UILabel new]; title.text=@"📄 Quản lý Page"; title.textColor=teal;
     title.font=[UIFont systemFontOfSize:19 weight:UIFontWeightBold];
-    UIButton *close=[UIButton buttonWithType:UIButtonTypeSystem]; [close setTitle:@"✕ Dong" forState:0];
+    UIButton *close=[UIButton buttonWithType:UIButtonTypeSystem]; [close setTitle:@"✕ Đóng" forState:0];
     [close setTitleColor:gray forState:0]; close.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     [close addTarget:self action:@selector(doClose) forControlEvents:UIControlEventTouchUpInside];
     UIStackView *head=[[UIStackView alloc] initWithArrangedSubviews:@[title,[UIView new],close]];
@@ -754,17 +845,19 @@ static void startKeepAlive(void){
         [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
         [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12] ]];
 
-    self.objF=[self f:@"Object ID / UID / path (cho Comment / Like / GET custom)"];
-    self.msgF=[self f:@"Noi dung bai dang / comment"];
+    self.objF=[self f:@"Object ID / UID / path  (Comment / Like / GET custom)"];
+    self.msgF=[self f:@"Nội dung bài / comment  —  hoặc URL ảnh (cho Up AVT)"];
 
-    UIStackView *r1=[self row:@[ [self b:@"🔄 Tai danh sach Page" sel:@selector(doLoad) color:teal],
-                                 [self b:@"📑 Chon Page" sel:@selector(doPick) color:purple] ]];
+    UIStackView *r1=[self row:@[ [self b:@"🔄 Tải danh sách Page" sel:@selector(doLoad) color:teal],
+                                 [self b:@"📑 Chọn Page" sel:@selector(doPick) color:purple] ]];
     UIStackView *r2=[self row:@[ [self b:@"📋 Copy token Page" sel:@selector(doCopyTok) color:teal],
-                                 [self b:@"ℹ️ Info Page" sel:@selector(doInfo) color:purple] ]];
-    UIStackView *r3=[self row:@[ [self b:@"📝 Dang bai" sel:@selector(doPost) color:green],
+                                 [self b:@"ℹ️ Info Page" sel:@selector(doInfoPage) color:purple] ]];
+    UIStackView *r3=[self row:@[ [self b:@"📝 Đăng bài" sel:@selector(doPost) color:green],
                                  [self b:@"💬 Comment" sel:@selector(doCmt) color:green],
                                  [self b:@"👍 Like" sel:@selector(doLk) color:green] ]];
-    UIStackView *r4=[self row:@[ [self b:@"GET custom (page)" sel:@selector(doCustom) color:gray] ]];
+    UIStackView *r4=[self row:@[ [self b:@"🛡 Check AVT" sel:@selector(doCheckAvtPage) color:purple],
+                                 [self b:@"☁️ Up AVT Page" sel:@selector(doAvtPage) color:green],
+                                 [self b:@"</> GET custom" sel:@selector(doCustom) color:gray] ]];
 
     self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
     self.out.font=[UIFont monospacedSystemFontOfSize:11.5 weight:UIFontWeightRegular];
@@ -786,7 +879,7 @@ static void startKeepAlive(void){
         [self.out.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-8],
         [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:160] ]];
     [self showStatus];
-    self.out.text=@"Bam '🔄 Tai danh sach Page' de lay cac page acc dang quan tri.\nSau do moi thao tac se dung PAGE TOKEN (dang voi tu cach page).";
+    self.out.text=@"Bấm '🔄 Tải danh sách Page' để lấy các page acc đang quản trị.\nSau đó mọi thao tác sẽ dùng PAGE TOKEN (đăng với tư cách page).";
 }
 - (void)toast:(NSString *)m{
     UILabel *l=[UILabel new]; l.text=m; l.textColor=[UIColor whiteColor]; l.numberOfLines=0;
@@ -806,15 +899,15 @@ static void startKeepAlive(void){
         NSString *th=self.selTok.length>16?[self.selTok substringToIndex:16]:self.selTok;
         self.status.text=[NSString stringWithFormat:@"🟢 Page: %@\nid=%@\npage_token=%lu  %@…", self.selName, self.selId, (unsigned long)self.selTok.length, th];
     } else {
-        self.status.text=[NSString stringWithFormat:@"⚪️ Chua chon page.  (acc token=%lu)\nBam 'Tai danh sach Page'.", (unsigned long)gToken.length];
+        self.status.text=[NSString stringWithFormat:@"⚪️ Chưa chọn page.  (acc token=%lu)\nBấm 'Tải danh sách Page'.", (unsigned long)gToken.length];
     }
 }
-- (void)doClose{ gActToken=gToken; gActLabel=@"Acc chinh"; [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)doClose{ gActToken=gToken; gActLabel=@"Acc chính"; [self dismissViewControllerAnimated:YES completion:nil]; }
 
-// Lay danh sach page bang ACC token
+// Lấy danh sách page bằng ACC token
 - (void)doLoad{
     [self.view endEditing:YES];
-    self.out.text=@"… GET /me/accounts (bang acc token)";
+    self.out.text=@"… GET /me/accounts (bằng acc token)";
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         gActToken=gToken;   // dung acc token de liet ke page
         NSInteger code=0; NSString *res=fbCall(@"GET",@"me/accounts?fields=id,name,access_token,category",nil,&code);
@@ -825,9 +918,9 @@ static void startKeepAlive(void){
         if ([data isKindOfClass:[NSArray class]]) for (id p in data){ if ([p isKindOfClass:[NSDictionary class]] && p[@"access_token"]) [ps addObject:p]; }
         dispatch_async(dispatch_get_main_queue(), ^{
             self.pages=ps;
-            if (ps.count==0){ self.out.text=[NSString stringWithFormat:@"[HTTP %ld]\n%@\n\n❌ Acc khong quan tri page nao.",(long)code,res]; return; }
+            if (ps.count==0){ self.out.text=[NSString stringWithFormat:@"[HTTP %ld]\n%@\n\n❌ Acc không quản trị page nào.",(long)code,res]; return; }
             [self selectIdx:0];
-            self.out.text=[NSString stringWithFormat:@"✅ Tim thay %lu page. Da chon: %@\n(bam '📑 Chon Page' neu muon doi page)",(unsigned long)ps.count,self.selName];
+            self.out.text=[NSString stringWithFormat:@"✅ Tìm thấy %lu page. Đã chọn: %@\n(bấm '📑 Chọn Page' nếu muốn đổi page)",(unsigned long)ps.count,self.selName];
         });
     });
 }
@@ -839,28 +932,28 @@ static void startKeepAlive(void){
     [self showStatus];
 }
 - (void)doPick{
-    if (self.pages.count==0){ [self toast:@"❌ Bam 'Tai danh sach Page' truoc"]; return; }
-    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Chon Page" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    if (self.pages.count==0){ [self toast:@"❌ Bấm 'Tải danh sách Page' trước"]; return; }
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Chọn Page" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSInteger i=0;i<(NSInteger)self.pages.count;i++){
         NSDictionary *p=self.pages[i]; NSInteger idx=i;
         [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@  (%@)",p[@"name"],p[@"category"]?:@"?"] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self selectIdx:idx]; [self toast:[@"✅ " stringByAppendingString:self.selName]]; }]];
     }
-    [ac addAction:[UIAlertAction actionWithTitle:@"Dong" style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
     ac.popoverPresentationController.sourceView=self.view;
     ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2,self.view.bounds.size.height/2,1,1);
     [self presentViewController:ac animated:YES completion:nil];
 }
-- (void)doCopyTok{ if (!self.selTok.length){ [self toast:@"❌ Chua chon page"]; return; }
+- (void)doCopyTok{ if (!self.selTok.length){ [self toast:@"❌ Chưa chọn page"]; return; }
     [UIPasteboard generalPasteboard].string=[NSString stringWithFormat:@"%@|%@",gCookie,self.selTok];
-    [self toast:@"✅ Da copy cookie|page_token"]; }
+    [self toast:@"✅ Đã copy cookie|page_token"]; }
 - (NSString *)obj{ return [self.objF.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]?:@""; }
 - (NSString *)msg{ return self.msgF.text?:@""; }
 // Goi API voi PAGE TOKEN (ep gActToken=selTok)
 - (void)runP:(NSString *)label method:(NSString *)m path:(NSString *)p params:(NSDictionary *)pr{
-    if (!self.selTok.length){ [self toast:@"❌ Tai + chon Page truoc"]; return; }
+    if (!self.selTok.length){ [self toast:@"❌ Tải + chọn Page trước"]; return; }
     [self.view endEditing:YES];
     NSString *tok=self.selTok, *nm=self.selName;
-    self.out.text=[NSString stringWithFormat:@"… %@ (nhu Page %@)\n%@ %@", label, nm, m, p];
+    self.out.text=[NSString stringWithFormat:@"… %@ (như Page %@)\n%@ %@", label, nm, m, p];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         gActToken=tok;   // ep page token cho fbCall
         NSInteger code=0; NSString *res=fbCall(m,p,pr,&code);
@@ -869,17 +962,55 @@ static void startKeepAlive(void){
             self.out.text=[NSString stringWithFormat:@"%@  (PAGE: %@)\n%@ %@\n\n[HTTP %ld]\n%@", label, nm, m, p, (long)code, res]; });
     });
 }
-- (void)doInfo{ if (!self.selId.length){ [self toast:@"❌ Chua chon page"]; return; }
+- (void)doInfoPage{ if (!self.selId.length){ [self toast:@"❌ Chưa chọn page"]; return; }
     [self runP:@"Info Page" method:@"GET" path:[NSString stringWithFormat:@"v19.0/%@?fields=id,name,category,fan_count,followers_count,link,about",self.selId] params:nil]; }
-- (void)doPost{ if (![self msg].length){ [self toast:@"❌ Nhap noi dung bai o o duoi"]; return; }
-    [self runP:@"Dang bai" method:@"POST" path:@"me/feed" params:@{@"message":[self msg]}]; }
-- (void)doCmt{ if (![self obj].length){ [self toast:@"❌ Nhap Object ID (bai can comment)"]; return; }
-    if (![self msg].length){ [self toast:@"❌ Nhap noi dung comment"]; return; }
+- (void)doPost{ if (![self msg].length){ [self toast:@"❌ Nhập nội dung bài ở ô dưới"]; return; }
+    [self runP:@"Đăng bài" method:@"POST" path:@"me/feed" params:@{@"message":[self msg]}]; }
+- (void)doCmt{ if (![self obj].length){ [self toast:@"❌ Nhập Object ID (bài cần comment)"]; return; }
+    if (![self msg].length){ [self toast:@"❌ Nhập nội dung comment"]; return; }
     [self runP:@"Comment" method:@"POST" path:[NSString stringWithFormat:@"%@/comments",[self obj]] params:@{@"message":[self msg]}]; }
-- (void)doLk{ if (![self obj].length){ [self toast:@"❌ Nhap Object ID"]; return; }
+- (void)doLk{ if (![self obj].length){ [self toast:@"❌ Nhập Object ID"]; return; }
     [self runP:@"Like" method:@"POST" path:[NSString stringWithFormat:@"%@/likes",[self obj]] params:nil]; }
-- (void)doCustom{ if (![self obj].length){ [self toast:@"❌ Nhap path GET vao o Object"]; return; }
+- (void)doCustom{ if (![self obj].length){ [self toast:@"❌ Nhập path GET vào ô Object"]; return; }
     [self runP:@"GET custom" method:@"GET" path:[self obj] params:nil]; }
+// Check AVT cua Page (dung page token): GET {page_id}?fields=picture
+- (void)doCheckAvtPage{
+    if (!self.selId.length){ [self toast:@"❌ Chưa chọn page"]; return; }
+    NSString *tok=self.selTok, *nm=self.selName, *pid=self.selId;
+    [self.view endEditing:YES];
+    self.out.text=[NSString stringWithFormat:@"… Check AVT Page %@\nGET %@?fields=picture", nm, pid];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        gActToken=tok;
+        NSInteger code=0; NSString *res=fbCall(@"GET",[NSString stringWithFormat:@"%@?fields=picture",pid],nil,&code);
+        BOOL has=([res rangeOfString:@"t39.30808"].location!=NSNotFound);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.out.text=[NSString stringWithFormat:@"Check AVT Page %@\n[HTTP %ld]\n%@\n\n=> %@", nm,(long)code,res,
+                has?@"✅ ĐÃ CÓ avatar":@"❌ CHƯA có avatar"];
+        });
+    });
+}
+// Up AVT cho Page (page token): tai anh (o duoi = URL) -> multipart me/photos (=page) -> me/picture
+- (void)doAvtPage{
+    if (!self.selTok.length){ [self toast:@"❌ Tải + chọn Page trước"]; return; }
+    NSString *src=[self msg];
+    if (![src hasPrefix:@"http"]){ [self toast:@"❌ Ô dưới: dán URL ảnh (public HOẶC LAN http://192.168…)"]; return; }
+    NSString *tok=self.selTok, *nm=self.selName;
+    [self.view endEditing:YES];
+    self.out.text=[NSString stringWithFormat:@"… Up AVT Page %@\nB1: tải ảnh từ %@", nm, src];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        gActToken=tok;   // page token
+        NSInteger dc=0; NSData *img=downloadImage(src,&dc);
+        if (img.length<500){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Up AVT Page\n❌ Tải ảnh FAIL [HTTP %ld] (%lu bytes)\n%@",(long)dc,(unsigned long)img.length,src]; }); return; }
+        gActToken=tok; NSInteger c1=0; NSString *r1=fbUploadPhotoData(img,NO,&c1);   // me/photos = page khi dung page token
+        NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9]+)\"");
+        if (!pid.length){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Up AVT Page\n(tải %lu bytes)\n❌ B2 me/photos FAIL [HTTP %ld]\n%@",(unsigned long)img.length,(long)c1,r1]; }); return; }
+        gActToken=tok; NSInteger c2=0; NSString *r2=fbCall(@"POST",@"me/picture",@{@"photo":pid},&c2);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.out.text=[NSString stringWithFormat:@"Up AVT Page %@ (tải %lu bytes)\nphoto_id=%@ [HTTP %ld]\nset me/picture [HTTP %ld]\n%@\n\n=> %@",
+                nm,(unsigned long)img.length,pid,(long)c1,(long)c2,r2,(c2==200?@"✅ Đã set avatar Page":@"❌ Set thất bại")];
+        });
+    });
+}
 @end
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>

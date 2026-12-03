@@ -1,13 +1,13 @@
 -- fb_api_interact.lua
--- Tuong tac FB qua Graph API (app-like) bang token localhost 46980 (tweak FBTokenExport).
+-- Tuong tac FB qua Graph API (app-like) bang token localhost 9090 (app FarmKit tipa/deb).
 -- Da test LIVE tren 5.248: comment/reply/like/react(7)/share/post/delete deu chay.
--- Thiet ke: CACHE token, CHI refresh khi loi 190 (khong spam 46980 -> khong spam toast app).
+-- Thiet ke: CACHE token, CHI refresh khi loi 190 (khong spam 9090 -> khong spam toast app).
 -- HTTP builtin XXTouch: get(url,timeout,headers)->code,hdr,body ; post(url,timeout,headers,body)->code,hdr,body.
 
 local M = {}
 
 local HOST       = "https://b-graph.facebook.com"
-local TOKEN_URLS = { "http://127.0.0.1:9090/", "http://127.0.0.1:46980/", "http://127.0.0.1:46981/" }  -- 9090 = app FBFarmKit(JSON) ; 46980 = deb FBTokenExport(text) ; 46981 = tipa FBTokenReader(JSON). _tok_from_payload parse ca text lan JSON
+local TOKEN_URLS = { "http://127.0.0.1:9090/" }  -- app FarmKit (FB_FarmKit.tipa nojb + FBFarmKit.deb jb, cung binary) serve JSON {cookie,token,all_cookie_token}. 46980 tweak / 46981 reader cu da bo (FarmKit thay)
 local VS_URL     = "http://127.0.0.1:8080/"
 local CNT_FILE   = "/var/mobile/Media/1ferver/lua/scripts/fb_api_count.txt"
 local TIMEOUT    = 15
@@ -41,11 +41,10 @@ local function _hdelete(url, headers)
   return code, rbody
 end
 
--- Token NHU NHAU tren jb va nojb (EAA first-party, payload "cookie|token"), chi khac NGUON serve:
---   jb  : tweak FBTokenExport serve 127.0.0.1:46980 (text "cookie|token").
---   nojb: app  FBTokenReader  serve 127.0.0.1:46981 (JSON {cookie,token,all_cookie_token}; keepalive audio -> song khi XXTouch foreground).
---   Ca 2 deu HTTP localhost -> lua giong het. Fallback: clipboard (pasteboard.read) / M.set_token()/FARM M.TOKEN_SAN.
-local function _tok_from_payload(s)                    -- text "cookie|token" HOAC JSON -> token (bat dau EAA, ko dinh rac)
+-- Token lay tu app FarmKit serve 127.0.0.1:9090 (JSON {cookie,token,all_cookie_token}) — CHUNG cho ca
+--   nojb (FB_FarmKit.tipa) lan jb (FBFarmKit.deb): cung binary, cung server. Keepalive audio -> song khi background,
+--   nhung FarmKit phai da mo 1 lan. Fallback: clipboard (pasteboard.read) / M.set_token() / FARM M.TOKEN_SAN.
+local function _tok_from_payload(s)                    -- JSON {token,...} HOAC text "cookie|token" -> token (bat dau EAA, ko dinh rac)
   if type(s) ~= "string" then return nil end
   s = s:gsub("%s+$", "")
   local tok
@@ -58,7 +57,7 @@ local function _tok_from_payload(s)                    -- text "cookie|token" HO
   return nil
 end
 local function _fetch_token()
-  for _, url in ipairs(TOKEN_URLS) do                  -- jb 46980 (text) / nojb 46981 (JSON)
+  for _, url in ipairs(TOKEN_URLS) do                  -- tipa/deb FarmKit 9090 (JSON)
     local code, body = _hget(url)
     if code == 200 and body then
       local t = _tok_from_payload(body); if t then return t end

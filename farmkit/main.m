@@ -944,6 +944,8 @@ static void startKeepAlive(void){
     UIStackView *r3=[self row:@[ [self b:@"📝 Đăng bài" sel:@selector(doPost) color:green],
                                  [self b:@"💬 Comment" sel:@selector(doCmt) color:green],
                                  [self b:@"👍 Like" sel:@selector(doLk) color:green] ]];
+    UIStackView *r5=[self row:@[ [self b:@"➕ Follow" sel:@selector(doFollowP) color:green],
+                                 [self b:@"↗️ Share bài" sel:@selector(doShareP) color:green] ]];
     UIStackView *r4=[self row:@[ [self b:@"🛡 Check AVT" sel:@selector(doCheckAvtPage) color:purple],
                                  [self b:@"☁️ Up AVT Page" sel:@selector(doAvtPage) color:green],
                                  [self b:@"</> GET custom" sel:@selector(doCustom) color:gray] ]];
@@ -955,7 +957,7 @@ static void startKeepAlive(void){
     [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:150].active=YES;
 
     // Bọc UIScrollView => màn nhỏ (SE/6S) cuộn được, thanh trạng thái Page luôn hiện.
-    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.objF,self.msgF,r1,r2,r3,r4,self.out]];
+    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.objF,self.msgF,r1,r2,r3,r5,r4,self.out]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=9;
     v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
@@ -1085,6 +1087,15 @@ static void startKeepAlive(void){
     [self runPEdge:@"Comment" method:@"POST" edge:@"/comments" params:@{@"message":[self msg]}]; }
 - (void)doLk{ [self runPEdge:@"Like" method:@"POST" edge:@"/likes" params:nil]; }
 - (void)doCustom{ [self runPEdge:@"GET custom" method:@"GET" edge:@"" params:nil]; }
+// Follow: Page theo doi 1 uid/target (POST {obj}/subscribers, page token). Object = id/link.
+- (void)doFollowP{ [self runPEdge:@"Follow" method:@"POST" edge:@"/subscribers" params:nil]; }
+// Share bai: dang 1 link len feed CUA PAGE (me/feed link=, page token). Link o o TREN (raw), caption o DUOI.
+- (void)doShareP{ if (!self.selTok.length){ [self toast:@"❌ Tải + chọn Page trước"]; return; }
+    NSString *lnk=[self obj];
+    if (![lnk hasPrefix:@"http"]){ [self toast:@"❌ Dán LINK cần share vào ô TRÊN"]; return; }
+    NSMutableDictionary *pr=[@{@"link":lnk} mutableCopy];
+    if ([self msg].length) pr[@"message"]=[self msg];
+    [self runP:@"Share bài (Page)" method:@"POST" path:@"me/feed" params:pr]; }
 // Check AVT cua Page (dung page token): GET {page_id}?fields=picture
 - (void)doCheckAvtPage{
     if (!self.selId.length){ [self toast:@"❌ Chưa chọn page"]; return; }

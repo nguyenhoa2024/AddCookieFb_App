@@ -249,6 +249,54 @@ static NSString *resolveGroupId(NSString *x){
     return firstGroup(b,@"groups/([0-9]+)");
 }
 
+// Tai anh tu URL bang CHINH app (device-side) -> NSData. Chay ca URL LAN 192.168.* (device trong mang LAN)
+// LAN URL FB-fetch (url=) KHONG duoc vi FB fetch server-side; tai o app roi multipart moi vao duoc.
+static NSData *downloadImage(NSString *url, NSInteger *codeOut){
+    NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]];
+    req.timeoutInterval=25;
+    [req setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1" forHTTPHeaderField:@"User-Agent"];
+    dispatch_semaphore_t sem=dispatch_semaphore_create(0);
+    __block NSData *out=nil; __block NSInteger code=0;
+    NSURLSessionDataTask *t=[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){
+        if ([r isKindOfClass:[NSHTTPURLResponse class]]) code=((NSHTTPURLResponse*)r).statusCode;
+        if (d.length) out=d;
+        dispatch_semaphore_signal(sem);
+    }];
+    [t resume];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW,(int64_t)30*NSEC_PER_SEC));
+    if (codeOut) *codeOut=code;
+    return out;
+}
+// Multipart upload bytes anh -> /me/photos?published=<...> ; tra body, *statusOut=code.
+static NSString *fbUploadPhotoData(NSData *img, BOOL published, NSInteger *statusOut){
+    if (!gToken.length) refreshToken();
+    NSString *bd=[NSString stringWithFormat:@"----FBAVT%ld%u",(long)time(NULL),arc4random_uniform(999999)];
+    NSMutableData *body=[NSMutableData data];
+    void(^add)(NSString*)=^(NSString*s){ [body appendData:[s dataUsingEncoding:NSUTF8StringEncoding]]; };
+    add([NSString stringWithFormat:@"--%@\r\nContent-Disposition: form-data; name=\"source\"; filename=\"a.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n",bd]);
+    [body appendData:img];
+    add([NSString stringWithFormat:@"\r\n--%@--\r\n",bd]);
+    NSString *url=[NSString stringWithFormat:@"https://b-graph.facebook.com/me/photos?published=%@",published?@"true":@"false"];
+    NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]];
+    req.HTTPMethod=@"POST"; req.timeoutInterval=45;
+    [req setValue:[NSString stringWithFormat:@"OAuth %@",gToken] forHTTPHeaderField:@"Authorization"];
+    [req setValue:fbUA() forHTTPHeaderField:@"User-Agent"];
+    [req setValue:[NSString stringWithFormat:@"multipart/form-data; boundary=%@",bd] forHTTPHeaderField:@"Content-Type"];
+    req.HTTPBody=body;
+    dispatch_semaphore_t sem=dispatch_semaphore_create(0);
+    __block NSString *out=@""; __block NSInteger code=0;
+    NSURLSessionDataTask *t=[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){
+        if ([r isKindOfClass:[NSHTTPURLResponse class]]) code=((NSHTTPURLResponse*)r).statusCode;
+        if (e){ out=[NSString stringWithFormat:@"ERR: %@",e.localizedDescription]; code=-1; }
+        else out=[[NSString alloc] initWithData:(d?:[NSData data]) encoding:NSUTF8StringEncoding]?:@"(bin)";
+        dispatch_semaphore_signal(sem);
+    }];
+    [t resume];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW,(int64_t)50*NSEC_PER_SEC));
+    if (statusOut) *statusOut=code;
+    return out;
+}
+
 // ============================================================================
 // PHAN 3: HTTP server 127.0.0.1:9090 (JSON) + audio keepalive (port RIENG, tranh dung 46980 cua tweak cu)
 // ============================================================================
@@ -500,7 +548,7 @@ static void startKeepAlive(void){
         @[@"Vao nhom (join)",           @"https://www.facebook.com/share/g/XXXX/", @"",   @"Object = ID so HOAC link (web/phone/share/vanity) → bam 'Join nhom' (tu resolve ra id; group can duyet = gui yeu cau, tra true)"],
         @[@"Share link len tuong",      @"",   @"https://www.facebook.com/reel/123",     @"POST  me/feed link=...   → bam 'Share'"],
         @[@"Check AVT (co anh chua)",   @"",                        @"",                 @"GET  me?fields=picture → bam 'Check AVT' (co 't39.30808' = da co avatar)"],
-        @[@"Upload AVT tu URL",         @"",   @"https://i.imgur.com/xxxxx.jpg",         @"Text = URL anh CONG KHAI → bam 'Upload AVT' (/me/photos?published=false → /me/picture). Object = caption (tuy chon)"],
+        @[@"Upload AVT (public/LAN)",   @"",   @"http://192.168.4.251:3001/pinterest/api/photos", @"Text = URL anh public HOAC server LAN → bam 'Upload AVT'. App tu tai anh roi multipart up (LAN 192.168.* OK). Object = caption"],
     ];
     for (NSArray *s in samples){
         NSString *name=s[0], *ob=s[1], *tx=s[2], *desc=s[3];
@@ -546,23 +594,25 @@ static void startKeepAlive(void){
         });
     });
 }
-// Upload AVT: o Text = URL ANH CONG KHAI (FB fetch server-side, URL LAN khong duoc).
-//   POST /me/photos?url=..&published=false -> photo_id -> POST /me/picture photo=<photo_id> (caption = o Object neu co).
+// Upload AVT: o Text = URL anh (CONG KHAI hoac SERVER LAN 192.168.*). App TU TAI anh (device-side,
+//   voi toi LAN) -> multipart /me/photos?published=false -> photo_id -> /me/picture photo=<id> (caption=o Object).
 - (void)doUploadAvt{
     [self.view endEditing:YES];
     NSString *src=[self txt];
-    if (![src hasPrefix:@"http"]){ [self toast:@"❌ O Text: dan URL anh CONG KHAI (http...). URL LAN 192.168.* FB khong fetch duoc"]; return; }
+    if (![src hasPrefix:@"http"]){ [self toast:@"❌ O Text: dan URL anh (public HOAC server LAN http://192.168...)"]; return; }
     NSString *cap=[self obj];
-    self.out.text=@"… Upload AVT buoc 1: POST /me/photos?published=false";
+    self.out.text=[NSString stringWithFormat:@"… Upload AVT\nB1: app tai anh tu %@", src];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
-        NSInteger c1=0; NSString *r1=fbCall(@"POST",[NSString stringWithFormat:@"me/photos?url=%@&published=false",urlenc(src)],nil,&c1);
+        NSInteger dc=0; NSData *img=downloadImage(src,&dc);
+        if (img.length<500){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Upload AVT\n❌ Tai anh FAIL [HTTP %ld] (%lu bytes)\n%@\n(kiem URL/mang LAN co toi khong)",(long)dc,(unsigned long)img.length,src]; }); return; }
+        NSInteger c1=0; NSString *r1=fbUploadPhotoData(img,NO,&c1);
         NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9]+)\"");
-        if (!pid.length){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Upload AVT\n❌ Buoc 1 FAIL [HTTP %ld]\n%@",(long)c1,r1]; }); return; }
+        if (!pid.length){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Upload AVT\n(tai %lu bytes OK)\n❌ B2 upload /me/photos FAIL [HTTP %ld]\n%@",(unsigned long)img.length,(long)c1,r1]; }); return; }
         NSDictionary *pr=cap.length?@{@"photo":pid,@"caption":cap}:@{@"photo":pid};
         NSInteger c2=0; NSString *r2=fbCall(@"POST",@"me/picture",pr,&c2);
         dispatch_async(dispatch_get_main_queue(), ^{
-            self.out.text=[NSString stringWithFormat:@"Upload AVT\nBuoc1 photo_id=%@ [HTTP %ld]\nBuoc2 set /me/picture [HTTP %ld]\n%@\n\n=> %@",
-                pid,(long)c1,(long)c2,r2, (c2==200?@"✅ Da set avatar":@"❌ Set that bai")];
+            self.out.text=[NSString stringWithFormat:@"Upload AVT (tai %lu bytes)\nB2 photo_id=%@ [HTTP %ld]\nB3 set /me/picture [HTTP %ld]\n%@\n\n=> %@",
+                (unsigned long)img.length,pid,(long)c1,(long)c2,r2, (c2==200?@"✅ Da set avatar":@"❌ Set that bai")];
         });
     });
 }

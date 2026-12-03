@@ -425,7 +425,6 @@ static void startKeepAlive(void){
     [self.view.layer insertSublayer:gl atIndex:0]; self.bgGrad=gl;
 
     UIColor *fbblue=[UIColor colorWithRed:0.09 green:0.47 blue:0.95 alpha:1];
-    UIColor *blue=[UIColor colorWithRed:0.10 green:0.52 blue:1.0 alpha:1];
     UIColor *green=[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1];
     UIColor *purple=[UIColor colorWithRed:0.50 green:0.23 blue:0.83 alpha:1];
     UIColor *orange=[UIColor colorWithRed:0.95 green:0.52 blue:0.10 alpha:1];

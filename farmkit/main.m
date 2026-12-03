@@ -3,7 +3,7 @@
 //   1) Trich cookie|token thang tu container FB (file + keychain) - nhu FBTokenReader.
 //   2) Goi API FB native (Graph REST b-graph, token first-party) - comment/like/react/follow/share/me/custom.
 //   3) UI test tay: nhap object/uid + text, bam nut -> xem request + response ngay tren app.
-// Van serve HTTP 127.0.0.1:46980 (JSON cookie|token) + audio keepalive -> lua farm van xai duoc.
+// Van serve HTTP 127.0.0.1:9090 (JSON cookie|token) + audio keepalive -> lua farm van xai duoc.
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
@@ -218,7 +218,7 @@ static NSString *fbCall(NSString *method, NSString *path, NSDictionary *params, 
 }
 
 // ============================================================================
-// PHAN 3: HTTP server 127.0.0.1:46980 (JSON) + audio keepalive (giong tipa/deb)
+// PHAN 3: HTTP server 127.0.0.1:9090 (JSON) + audio keepalive (port RIENG, tranh dung 46980 cua tweak cu)
 // ============================================================================
 static NSString *buildJSON(void){
     refreshToken();
@@ -236,7 +236,7 @@ static void sendResp(int fd, NSData *body){
     if (body.length) send(fd,body.bytes,body.length,0);
 }
 static void serverLoop(void){
-    const int kPort=46980;   // DONG BO voi deb/tipa cu -> lua farm xai chung 1 URL
+    const int kPort=9090;    // PORT RIENG cho FBFarmKit (tranh dung 46980 cua tweak FBTokenExport cu tren jb)
     for (;;){
         int fd=socket(AF_INET,SOCK_STREAM,0);
         if (fd<0){ sleep(3); continue; }
@@ -376,7 +376,7 @@ static void startKeepAlive(void){
 
 - (void)showStatus{
     NSString *th=gToken.length>14?[gToken substringToIndex:14]:gToken;
-    self.status.text=[NSString stringWithFormat:@"token_len=%lu (%@) head=%@…\ncookie_len=%lu  |  API: 127.0.0.1:46980",
+    self.status.text=[NSString stringWithFormat:@"token_len=%lu (%@) head=%@…\ncookie_len=%lu  |  API: 127.0.0.1:9090",
         (unsigned long)gToken.length, gSrc, th, (unsigned long)gCookie.length];
 }
 // Goi API tren background -> in ket qua len out (main thread).

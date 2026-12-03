@@ -7,7 +7,7 @@
 local M = {}
 
 local HOST       = "https://b-graph.facebook.com"
-local TOKEN_URLS = { "http://127.0.0.1:46980/", "http://127.0.0.1:46981/" }  -- 46980 = deb FBTokenExport(text) / app FBFarmKit(JSON) ; 46981 = tipa FBTokenReader(JSON). _tok_from_payload parse ca text lan JSON
+local TOKEN_URLS = { "http://127.0.0.1:9090/", "http://127.0.0.1:46980/", "http://127.0.0.1:46981/" }  -- 9090 = app FBFarmKit(JSON) ; 46980 = deb FBTokenExport(text) ; 46981 = tipa FBTokenReader(JSON). _tok_from_payload parse ca text lan JSON
 local VS_URL     = "http://127.0.0.1:8080/"
 local CNT_FILE   = "/var/mobile/Media/1ferver/lua/scripts/fb_api_count.txt"
 local TIMEOUT    = 15

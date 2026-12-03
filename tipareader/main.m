@@ -167,14 +167,14 @@ static NSString *buildPayload(NSString **info){
     NSString *fb=fbContainer();
     if (!fb){ if(info)*info=@"Khong thay container Facebook (FB chua cai?)"; return @""; }
     NSString *cookie=nil,*token=nil,*src=nil; getCookieToken(&cookie,&token,&src);
-    if (info) *info=[NSString stringWithFormat:@"container %@\ncookie_len=%lu  token_len=%lu (%@)\nAPI: http://127.0.0.1:46980",
+    if (info) *info=[NSString stringWithFormat:@"container %@\ncookie_len=%lu  token_len=%lu (%@)\nAPI: http://127.0.0.1:46981",
                      fb.lastPathComponent,(unsigned long)cookie.length,(unsigned long)token.length, src];
     if (!cookie.length && !token.length) return @"";
     return [NSString stringWithFormat:@"%@|%@", cookie, token];
 }
 
-// ===== HTTP API localhost 127.0.0.1:46980 cho XXTouch goi (DONG BO port + JSON voi deb jb FBTokenExport) =====
-// Tra JSON: {"cookie":"...","token":"...","all_cookie_token":"cookie|token"} ; keepalive audio giu server song khi o nen
+// ===== HTTP API localhost 127.0.0.1:46981 cho XXTouch goi (app PHAI o foreground thi server moi song) =====
+// Tra JSON: {"cookie":"...","token":"...","all_cookie_token":"cookie|token"}
 static void sendResp(int fd, NSData *body){
     NSString *head=[NSString stringWithFormat:
         @"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: %lu\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
@@ -184,7 +184,7 @@ static void sendResp(int fd, NSData *body){
     if (body.length) send(fd,body.bytes,body.length,0);
 }
 static void serverLoop(void){
-    const int kPort=46980;   // DONG BO voi deb jb (FBTokenExport) -> lua farm xai chung 1 URL tren ca 2 nen
+    const int kPort=46981;
     for (;;){
         int fd=socket(AF_INET,SOCK_STREAM,0);
         if (fd<0){ sleep(3); continue; }
@@ -211,7 +211,7 @@ static void serverLoop(void){
     }
 }
 
-// ===== GIU APP SONG NEN (audio im lang) de server 46980 van chay khi app khong foreground =====
+// ===== GIU APP SONG NEN (audio im lang) de server 46981 van chay khi app khong foreground =====
 // Mo app 1 lan -> chay nen mai (toi khi reboot/force-quit). Phat WAV im lang lap vo han, volume 0.
 static AVAudioPlayer *gKeepAlive;
 static NSData *makeSilentWav(void){
@@ -285,7 +285,7 @@ static void startKeepAlive(void){
     self.window.rootViewController=[VC new];
     [self.window makeKeyAndVisible];
     startKeepAlive();                                                                   // giu app song nen (audio im lang) -> server van chay khi o nen
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{ serverLoop(); }); // HTTP API 46980
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{ serverLoop(); }); // HTTP API 46981
     return YES;
 }
 @end

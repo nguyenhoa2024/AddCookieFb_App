@@ -1,8 +1,7 @@
-// FBTokenExport - inject vao com.facebook.Facebook (JB/deb).
-// Mo 1 endpoint HTTP localhost (127.0.0.1:46980) - CUNG PORT + CUNG JSON voi tipa nojb FBTokenReader.
-// CHI khi co client (XXTouch) goi toi do thi tweak moi doc keychain + cookie va TRA
-// JSON {"cookie":"...","token":"...","all_cookie_token":"<cookie>|<token>"} (kem set clipboard + toast).
-// => jb (deb nay) va nojb (tipa) DONG BO: cung 127.0.0.1:46980, cung shape JSON -> lua farm xai chung 1 URL.
+// FBTokenExport - inject vao com.facebook.Facebook.
+// KHONG tu xuat khi vao app nua. Mo 1 endpoint HTTP localhost (127.0.0.1:46980):
+// CHI khi XXTouch goi http.get toi do thi tweak moi doc keychain + cookie va TRA
+// "<cookie>|<token>" trong body HTTP (kem set clipboard + toast de nhan biet).
 // Token EAAAAA (app id 6628568379) tu keychain cua chinh app, da khop dung acc
 // dang login (chong token cu). Cookie c_user;xs;fr;datr;sb tu NSHTTPCookieStorage.
 #import <Foundation/Foundation.h>
@@ -125,24 +124,6 @@ static NSString *buildPayload(void) {
     return nil;
 }
 
-// JSON dong bo voi tipa nojb: {"cookie","token","all_cookie_token"}. Luon tra JSON hop le.
-// *outPayload = "cookie|token" khi du (de set clipboard/toast), nil khi chua du.
-static NSString *buildJSON(NSString **outPayload) {
-    NSString *payload = buildPayload();             // "cookie|token" hoac nil
-    NSString *cookie = @"", *token = @"";
-    if (payload.length) {
-        NSRange bar = [payload rangeOfString:@"|" options:NSBackwardsSearch];
-        if (bar.location != NSNotFound) {
-            cookie = [payload substringToIndex:bar.location];
-            token  = [payload substringFromIndex:bar.location + 1];
-        }
-    }
-    if (outPayload) *outPayload = payload.length ? payload : nil;
-    NSDictionary *o = @{ @"cookie":cookie, @"token":token, @"all_cookie_token":(payload ?: @"") };
-    NSData *jd = [NSJSONSerialization dataWithJSONObject:o options:0 error:nil];
-    return jd ? [[NSString alloc] initWithData:jd encoding:NSUTF8StringEncoding] : @"{}";
-}
-
 // Tim window dang hien (iOS15: uu tien scene foreground, fallback .windows). MAIN thread.
 static UIWindow *frontWindow(void) {
     UIApplication *app = [UIApplication sharedApplication];
@@ -198,7 +179,7 @@ static void sendResponse(int fd, int status, NSString *body) {
     body = body ?: @"";
     NSData *b = [body dataUsingEncoding:NSUTF8StringEncoding];
     NSString *head = [NSString stringWithFormat:
-        @"HTTP/1.1 %d %@\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: %lu\r\nConnection: close\r\n\r\n",
+        @"HTTP/1.1 %d %@\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %lu\r\nConnection: close\r\n\r\n",
         status, (status == 200 ? @"OK" : @"Service Unavailable"), (unsigned long)b.length];
     NSData *h = [head dataUsingEncoding:NSUTF8StringEncoding];
     send(fd, h.bytes, h.length, 0);
@@ -227,19 +208,25 @@ static void serverLoop(void) {
             @autoreleasepool {
                 char buf[2048];
                 (void)recv(c, buf, sizeof(buf), 0);              // drain request, bo qua noi dung
-                NSString *payload = nil, *json = @"{}";
-                @try { json = buildJSON(&payload); } @catch (__unused NSException *e) {}
-                if (payload.length) {                            // du cookie+token khop acc -> clipboard + toast
+                NSString *payload = nil;
+                @try { payload = buildPayload(); } @catch (__unused NSException *e) {}
+                if (payload.length) {
                     NSString *p = payload;
+                    NSString *tokHead = @"";
                     NSRange bar = [p rangeOfString:@"|" options:NSBackwardsSearch];
-                    NSString *t = (bar.location != NSNotFound) ? [p substringFromIndex:bar.location + 1] : @"";
-                    NSString *th = t.length > 18 ? [t substringToIndex:18] : t;
+                    if (bar.location != NSNotFound) {
+                        NSString *t = [p substringFromIndex:bar.location + 1];
+                        tokHead = t.length > 18 ? [t substringToIndex:18] : t;
+                    }
+                    NSString *th = tokHead;
                     dispatch_async(dispatch_get_main_queue(), ^{
                         @try { [UIPasteboard generalPasteboard].string = p; } @catch (__unused NSException *e) {}
-                        showToast([NSString stringWithFormat:@"✅ FB Cookie|Token da tra (client goi)\ntoken: %@...", th]);
+                        showToast([NSString stringWithFormat:@"✅ FB Cookie|Token da tra (XXTouch goi)\ntoken: %@...", th]);
                     });
+                    sendResponse(c, 200, payload);
+                } else {
+                    sendResponse(c, 503, @"");                    // chua du cookie/token khop acc
                 }
-                sendResponse(c, 200, json);                      // LUON 200 + JSON (dong bo tipa nojb)
             }
             close(c);
         }

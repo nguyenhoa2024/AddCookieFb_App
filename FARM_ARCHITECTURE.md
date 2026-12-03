@@ -1,49 +1,53 @@
 # FB Farm Toolkit — kiến trúc (token provider jb+nojb + lớp gọi API FB)
 
-> Mục tiêu: **1 deb (jb) + 1 tipa (nojb)** cùng xuất `cookie|token` **đồng bộ 1 port + 1 format JSON**, và **1 lớp lua** (`lua/fb_api_interact.lua`) gọi mọi API FB để farm. Thiết kế để **sau dễ FIX / tối ưu**: đổi 1 chỗ ăn cả 2 nền.
+> Mục tiêu: cung cấp `cookie|token` cho lua farm trên cả jb + nojb, và **1 lớp lua** (`lua/fb_api_interact.lua`) gọi mọi API FB.
+>
+> **Provider HỢP NHẤT khuyên dùng = FBFarmKit** (`farmkit/`, app build mới): serve **`127.0.0.1:46980` JSON** + gọi API FB native + UI test tay (xem §6b). Chạy trên cả nojb (.tipa) lẫn jb (.deb).
+>
+> **2 provider cũ GIỮ NGUYÊN GỐC (không đụng):** deb `FBTokenExport` (jb, `fbexport/Tweak.xm`) serve **text `cookie|token` @46980**; tipa `FBTokenReader` (nojb, `tipareader/main.m`) serve **JSON @46981**. Lua `_tok_from_payload` nuốt được **cả text lẫn JSON** trên cả 2 port nên mọi provider đều dùng được.
 
 ## 1. Tổng quan 3 mảnh
 
 | Mảnh | Nền | File | Vai trò |
 |------|-----|------|---------|
-| **FBTokenExport** (deb) | jb (roothide) | `fbexport/Tweak.xm` | Inject vào `com.facebook.Facebook`, serve token qua HTTP localhost |
-| **FBTokenReader** (tipa) | nojb (TrollStore) | `tipareader/main.m` | App standalone, đọc cookie+token từ file/keychain container FB, serve HTTP localhost (+ audio keepalive) |
+| **FBFarmKit** (app mới) ⭐ | nojb (.tipa) + jb (.deb) | `farmkit/` | **KHUYÊN DÙNG.** App RIÊNG: token + gọi API FB native + **UI test tay** + serve **46980 JSON** + keepalive. Xem §6b |
+| **FBTokenExport** (deb, cũ) | jb (roothide) | `fbexport/Tweak.xm` | Inject `com.facebook.Facebook`, serve **text `cookie|token` @46980** (nguyên gốc, không đụng) |
+| **FBTokenReader** (tipa, cũ) | nojb (TrollStore) | `tipareader/main.m` | App standalone, serve **JSON @46981** + keepalive (nguyên gốc, không đụng) |
 | **fb_api_interact** (lua) | cả 2 | `lua/fb_api_interact.lua` | Lấy token từ HTTP localhost → gọi Graph REST API (comment/like/react/follow/share/post/delete...) |
-| **FBFarmKit** (app mới) | tipa (nojb) + deb (jb) | `farmkit/` | App RIÊNG: token + gọi API FB native + **UI test tay** + serve 46980. Xem §6b |
 
-**Luật quan trọng:** 1 máy chỉ là jb **hoặc** nojb → deb và tipa **không bao giờ cùng chạy 1 máy** → dùng **chung port 46980** an toàn, lua chỉ cần 1 URL.
+**Luật quan trọng:** 1 máy chỉ là jb **hoặc** nojb → các provider **không bao giờ cùng chạy 1 máy**. Mỗi máy chạy **1 provider** (ưu tiên FBFarmKit). Lua thử cả 46980 lẫn 46981 nên gặp provider nào cũng ăn.
 
-## 2. Hợp đồng API (CONTRACT) — chỗ "đồng bộ, dễ fix"
+## 2. Hợp đồng API (CONTRACT) — lua nuốt mọi provider
 
-- **Endpoint:** `http://127.0.0.1:46980/` (GET hoặc POST đều được; request body bị drain, bỏ qua).
-- **Response:** `HTTP/1.1 200`, `Content-Type: application/json`, body:
+- **Lua thử lần lượt** `http://127.0.0.1:46980/` rồi `:46981/` (GET; body drain, bỏ qua).
+- **FBFarmKit / FBTokenReader** trả `HTTP 200` JSON:
   ```json
   {"cookie":"c_user=..;xs=..;fr=..;datr=..;sb=..","token":"EAAAAA...","all_cookie_token":"<cookie>|<token>"}
   ```
-- Khi chưa đủ (chưa login / chưa đọc được): các field rỗng `""` (vẫn HTTP 200, JSON hợp lệ). Lua tự coi như "không có token".
-- `all_cookie_token` = `cookie` + `"|"` + `token` (tiện cho client cũ chỉ cần payload `cookie|token`).
+- **FBTokenExport (deb cũ)** trả text thuần `cookie|token` (HTTP 200) / `503` khi chưa đủ.
+- `_tok_from_payload` **parse được cả 2**: text (phần sau `|`) và JSON (`all_cookie_token` / `"token":"EAA"`), token phải `^EAA` ≥30. Chưa login → field rỗng/503 → lua coi như không có token.
 - **Token** = EAAAAA... (app id Facebook-iOS 6628568379), khớp đúng `c_user` đang login (chống token cũ).
 
-> Đổi contract (thêm field, đổi port) → sửa **3 chỗ**: `fbexport/Tweak.xm` (`buildJSON`/`sendResponse`/`kPort`), `tipareader/main.m` (`serverLoop`/`sendResp`/`kPort`), `lua/fb_api_interact.lua` (`TOKEN_URLS`/`_tok_from_payload`).
+> Đổi contract (thêm field, đổi port) → provider khuyên dùng là FBFarmKit: sửa `farmkit/main.m` (`buildJSON`/`serverLoop`/`kPort`) + `lua/fb_api_interact.lua` (`TOKEN_URLS`/`_tok_from_payload`). **Không sửa** `fbexport/Tweak.xm` và `tipareader/main.m` (để nguyên gốc).
 
 ## 3. Cơ chế từng nền
 
-### jb — `fbexport/Tweak.xm` (deb FBTokenExport)
-- `%ctor` → `serverLoop()` chạy thread nền, bind `127.0.0.1:46980`.
-- Mỗi kết nối: `buildJSON()` → `collectCookies()` (NSHTTPCookieStorage, lọc domain facebook, thứ tự `c_user;xs;fr;datr;sb`) + `tokenForUID()` (quét keychain app, token EAA dài nhất, khớp uid) → JSON.
-- Có token: set clipboard + toast trong app để nhận biết.
-- Sống cùng tiến trình FB → **chỉ serve khi app FB đang chạy**. (Farm: mở FB rồi chạy — FB thường là app đang thao tác nên luôn sống.)
+### FBFarmKit ⭐ — `farmkit/main.m` (provider khuyên dùng, cả 2 nền)
+- `didFinishLaunchingWithOptions` → `startKeepAlive()` + `serverLoop()` bind `127.0.0.1:46980`, trả **JSON**.
+- `getCookieToken()` đọc container FB (binarycookies + keychain/file) — xem §6b. Kèm gọi API FB native + UI test tay.
 
-### nojb — `tipareader/main.m` (tipa FBTokenReader)
-- App RIÊNG (không mod FB, không IPA FB). `didFinishLaunchingWithOptions` → `startKeepAlive()` + `serverLoop()`.
-- Đọc container FB (`/var/mobile/Containers/Data/Application/<uuid>` khớp `MCMMetadataIdentifier=com.facebook.Facebook`):
-  - Cookie: `Library/Cookies/Cookies.binarycookies` (parse binarycookies tay).
-  - Token: keychain (`keychainToken`, cần entitlement `keychain-access-groups` giả `T84QZS65DQ.platformFamily` — TrollStore ký được) → fallback file (`com.facebook.Facebook.plist`, `FFLogger.sql`...). Token lấy **ngắn nhất** rồi cắt tới `ZDZD` cuối.
-- **Audio keepalive** (`UIBackgroundModes=audio` + WAV im lặng loop vol 0) → app sống nền sau khi mở 1 lần → server 46980 vẫn phục vụ khi XXTouch foreground.
-- **Prep farm nojb:** mở FBTokenReader 1 lần (keepalive tự giữ) → chạy farm.
+### jb (cũ, nguyên gốc) — `fbexport/Tweak.xm` (deb FBTokenExport)
+- `%ctor` → `serverLoop()` bind `127.0.0.1:46980`, trả **text `cookie|token`** (503 khi chưa đủ).
+- Mỗi kết nối: `buildPayload()` → `collectCookies()` (NSHTTPCookieStorage) + `tokenForUID()` (quét keychain app, khớp uid) + set clipboard + toast.
+- Sống cùng tiến trình FB → **chỉ serve khi app FB đang chạy**.
+
+### nojb (cũ, nguyên gốc) — `tipareader/main.m` (tipa FBTokenReader)
+- App RIÊNG. `didFinishLaunchingWithOptions` → `startKeepAlive()` + `serverLoop()` bind **`46981`**, trả **JSON**.
+- Đọc container FB (`MCMMetadataIdentifier=com.facebook.Facebook`): cookie `Cookies.binarycookies` + token keychain (`keychain-access-groups` giả `T84QZS65DQ.platformFamily`) → fallback file; token ngắn nhất cắt tới `ZDZD`.
+- **Audio keepalive** → sống nền sau khi mở 1 lần. **Prep:** mở app 1 lần → chạy farm.
 
 ### lua — `lua/fb_api_interact.lua`
-- `_fetch_token()` lặp `TOKEN_URLS = {46980, 46981}` (46980 chuẩn; 46981 fallback tipa bản cũ) → `_tok_from_payload` parse cả **JSON** (`all_cookie_token`/`"token"`) lẫn **text** `cookie|token`. Fallback: `pasteboard.read()` (tipa cũng copy clipboard) → `_G.getFBToken` (đọc file) → `M.set_token()` thủ công.
+- `_fetch_token()` lặp `TOKEN_URLS = {46980, 46981}` → `_tok_from_payload` parse cả **JSON** (`all_cookie_token`/`"token"`) lẫn **text** `cookie|token`. Fallback: `pasteboard.read()` → `_G.getFBToken` (đọc file) → `M.set_token()` thủ công.
 - Cache token trong 1 lần chạy, **chỉ refresh khi lỗi 190** (OAuthException) — không spam endpoint (không spam toast).
 - UA app thật lấy từ VietSpoof (`127.0.0.1:8080`) để khớp device đang giả.
 
@@ -72,15 +76,17 @@ Chi tiết + log test LIVE: [`lua/REACTION_API_FINDINGS.md`](lua/REACTION_API_FI
 ## 5. Build & deploy (CI tự động)
 
 - **deb** (jb): CI `.github/workflows/build.yml` — push đụng `fbexport/**` → Theos build `HoaQn.FBTokenExport.deb` + cập nhật repo Sileo (`Packages`/`Packages.gz`/`Release`) trên `main`. Version = `1.1.<số commit đụng fbexport>`. Cài qua nguồn Sileo `https://raw.githubusercontent.com/nguyenhoa2024/AddCookieFb_App/main/`.
-- **tipa** (nojb): CI `.github/workflows/tipareader.yml` — push đụng `tipareader/**` → Theos + ldid ký entitlements → `FB_TokenReader.tipa` release ở tag `reader`. Version = `1.0.<run_number>` (TrollStore cần version cao hơn mới cài đè). Cài: tải `.tipa` → mở bằng TrollStore.
+- **tipa** (nojb, cũ): CI `.github/workflows/tipareader.yml` — push đụng `tipareader/**` → Theos + ldid ký entitlements → `FB_TokenReader.tipa` release ở tag `reader`. Version = `1.0.<run_number>` (TrollStore cần version cao hơn mới cài đè). Cài: tải `.tipa` → mở bằng TrollStore.
+- **FBFarmKit** ⭐ (cả 2 nền): CI `.github/workflows/farmkit.yml` — push đụng `farmkit/**` → `FB_FarmKit.tipa` (nojb) + `FBFarmKit.deb` (jb best-effort) release ở tag `farmkit`. Version `1.0.<run_number>`.
 - **lua**: deploy fleet qua `view.clonesnew.com`; roothide 5.248 qua `/write_file` API (port 46952, path tương đối `lua/scripts/...`). Bản canonical ở git `nguyenhoa2024/FBGraphQLLog`; bản trong `lua/` đây là bản kèm toolkit (giữ đồng bộ với FBGraphQLLog).
 
 ## 6. Cách FIX / tối ưu nhanh
-- **Đổi port chung:** sửa `kPort` ở cả `fbexport/Tweak.xm` + `tipareader/main.m`, và `TOKEN_URLS` ở lua. (Hiện 46980.)
-- **Thêm field vào payload:** sửa `buildJSON` (tweak) + `serverLoop` JSON (tipa) + `_tok_from_payload` (lua) — giữ JSON cùng shape 2 nền.
-- **Thêm API FB:** chỉ sửa `lua/fb_api_interact.lua` (không đụng native) — thêm hàm dùng `_call(method, path, params)`.
+> Mọi thay đổi provider làm ở **FBFarmKit** (`farmkit/main.m`). **KHÔNG sửa** `fbexport/Tweak.xm` + `tipareader/main.m` (giữ nguyên gốc theo yêu cầu).
+- **Đổi port / field payload:** sửa `buildJSON`/`serverLoop`/`kPort` trong `farmkit/main.m` + `TOKEN_URLS`/`_tok_from_payload` trong lua.
+- **Thêm API FB (lua):** chỉ sửa `lua/fb_api_interact.lua` — thêm hàm dùng `_call(method, path, params)`.
+- **Thêm nút API (UI FBFarmKit):** thêm 1 `-(void)doX{ [self run:...]; }` + 1 nút trong `viewDidLoad` của `farmkit/main.m`.
 - **Token die nhanh:** không phải lỗi endpoint — session FB bị giết do hành vi lạ; giãn nhịp, khớp IP/UA, re-login.
-- **nojb 46980 không trả:** tipa chưa mở lần nào (keepalive chưa kích hoạt) → `app.run("com.hoaqn.fbtokenreader")` rồi chờ ~6s.
+- **46980 không trả (nojb):** provider chưa mở lần nào (keepalive chưa kích hoạt) → `app.run("com.hoaqn.fbfarmkit")` (hoặc `com.hoaqn.fbtokenreader` cho tipa cũ @46981) rồi chờ ~6s.
 
 ## 6b. FBFarmKit — app RIÊNG build mới (token + API FB native + UI test tay)
 

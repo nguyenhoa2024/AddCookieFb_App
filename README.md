@@ -2,6 +2,8 @@
 
 Tweak iOS: **login app Facebook chỉ bằng token (+datr+cookie), không cần mật khẩu, không thao tác tay**. Dùng cho jailbreak roothide (đã test iPhone 6s / iOS 15.8.8).
 
+> 📦 **Toolkit farm (token provider jb+nojb đồng bộ 1 port + lớp gọi API FB):** xem [`FARM_ARCHITECTURE.md`](FARM_ARCHITECTURE.md) — deb `FBTokenExport` + tipa `FBTokenReader` cùng serve JSON `cookie|token` ở `127.0.0.1:46980`, và `lua/fb_api_interact.lua` gọi mọi API FB.
+
 ## Cơ chế
 Tweak inject vào tiến trình `com.facebook.Facebook` (dùng keychain-access-groups của chính app). Khi app mở, `%ctor` đọc file `Documents/fb_login.txt` trong container FB; nếu có thì:
 1. Ghi **access token** (chuỗi `EAAAAA...`, app id 6628568379) vào 3 keychain item: `com.facebook.graph`, `facebook.activeaccount`, `group.com.facebook.family.appgrouptokenshare` (acct = FBID).

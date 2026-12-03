@@ -1,0 +1,332 @@
+-- fb_api_interact.lua
+-- Tuong tac FB qua Graph API (app-like) bang token localhost 46980 (tweak FBTokenExport).
+-- Da test LIVE tren 5.248: comment/reply/like/react(7)/share/post/delete deu chay.
+-- Thiet ke: CACHE token, CHI refresh khi loi 190 (khong spam 46980 -> khong spam toast app).
+-- HTTP builtin XXTouch: get(url,timeout,headers)->code,hdr,body ; post(url,timeout,headers,body)->code,hdr,body.
+
+local M = {}
+
+local HOST       = "https://b-graph.facebook.com"
+local TOKEN_URLS = { "http://127.0.0.1:46980/", "http://127.0.0.1:46981/" }  -- 46980 = CHUAN chung jb(deb FBTokenExport)+nojb(tipa FBTokenReader), deu JSON; 46981 = fallback tipa ban cu
+local VS_URL     = "http://127.0.0.1:8080/"
+local CNT_FILE   = "/var/mobile/Media/1ferver/lua/scripts/fb_api_count.txt"
+local TIMEOUT    = 15
+local FB_AV, FB_BV = "588.1.0.66.71", "1119078847"
+
+M.min_delay, M.max_delay = 2, 6   -- giay/hanh dong (0,0 = tat)
+M.daily_cap = 0                   -- 0 = khong gioi han
+
+local DEV = { hw = nil, os = nil, loc = nil }   -- set_device() de ep tay; nil = lay live tu VietSpoof
+local _token, _ua, _vsp = nil, nil, nil
+
+math.randomseed(os.time())
+
+local function _read(p) local f=io.open(p,"rb"); if not f then return nil end local s=f:read("*a"); f:close(); return s end
+local function _write(p,s) local f=io.open(p,"wb"); if f then f:write(s); f:close() end end
+
+local function _hget(url, headers)
+  local ok, code, _, body = pcall(http.get, url, TIMEOUT, headers)
+  if not ok then return nil, tostring(code) end
+  return code, body
+end
+local function _hpost(url, headers, body)
+  local ok, code, _, rbody = pcall(http.post, url, TIMEOUT, headers, body or "")
+  if not ok then return nil, tostring(code) end
+  return code, rbody
+end
+local function _hdelete(url, headers)
+  local ok, code, _, rbody = pcall(http.delete, url, TIMEOUT, headers)
+  if not ok then return nil, tostring(code) end
+  return code, rbody
+end
+
+-- Token NHU NHAU tren jb va nojb (EAA first-party, payload "cookie|token"), chi khac NGUON serve:
+--   jb  : tweak FBTokenExport serve 127.0.0.1:46980 (text "cookie|token").
+--   nojb: app  FBTokenReader  serve 127.0.0.1:46981 (JSON {cookie,token,all_cookie_token}; keepalive audio -> song khi XXTouch foreground).
+--   Ca 2 deu HTTP localhost -> lua giong het. Fallback: clipboard (pasteboard.read) / M.set_token()/FARM M.TOKEN_SAN.
+local function _tok_from_payload(s)                    -- text "cookie|token" HOAC JSON -> token (bat dau EAA)
+  if type(s) ~= "string" then return nil end
+  local tok = s:gsub("%s+$", ""):match("([^|]*)$")     -- text: phan sau dau |
+  if not (tok and tok:find("^EAA")) then               -- JSON: all_cookie_token="cookie|token" hoac "token":"EAA..."
+    tok = s:match('"all_cookie_token"%s*:%s*"[^"]*|([^"]*)"') or s:match('"token"%s*:%s*"(EAA[^"]*)"')
+  end
+  if tok and tok:find("^EAA") and #tok >= 30 then return tok end
+  return nil
+end
+local function _fetch_token()
+  for _, url in ipairs(TOKEN_URLS) do                  -- jb 46980 (text) / nojb 46981 (JSON)
+    local code, body = _hget(url)
+    if code == 200 and body then
+      local t = _tok_from_payload(body); if t then return t end
+    end
+  end
+  if type(pasteboard) == "table" and type(pasteboard.read) == "function" then  -- nojb fallback: clipboard tu FBTokenReader
+    local ok, s = pcall(pasteboard.read)
+    if ok then local t = _tok_from_payload(s); if t then return t end end
+  end
+  if type(_G.getFBToken) == "function" then           -- fallback: ham doc file tu che (vd token.txt)
+    local ok, t = pcall(_G.getFBToken)
+    if ok and type(t) == "string" and #t > 20 then return t end
+  end
+  return nil
+end
+
+-- Moi lan CHAY lay token tu 46980/46981 (= acc dang login hien tai), cache trong 1 lan chay,
+-- chi refresh khi loi 190. Khong luu file -> doi acc la tu dong khop acc moi.
+function M.get_token(force)
+  if (not force) and _token then return _token end
+  local t = _fetch_token()
+  if t then _token = t end
+  return _token
+end
+
+-- Token da co san (vd tu acc line / buoc login) -> set vao, khoi GET lai 46980.
+-- get_token/_call se dung token nay (chi refresh khi loi 190).
+function M.set_token(t)
+  if type(t) == "string" and #t > 20 then _token = t; return true end
+  return false
+end
+
+-- marketing name -> hardware identifier cho UA (bo sung them tuy fleet)
+local MODEL_MAP = {
+  ["iPhone 17 Pro Max"]="iPhone18,2", ["iPhone 17 Pro"]="iPhone18,1", ["iPhone 17"]="iPhone18,3",
+  ["iPhone Air"]="iPhone18,4", ["iPhone 17e"]="iPhone18,5",
+  ["iPhone 16 Pro Max"]="iPhone17,2", ["iPhone 16 Pro"]="iPhone17,1", ["iPhone 16 Plus"]="iPhone17,4",
+  ["iPhone 16"]="iPhone17,3", ["iPhone 16e"]="iPhone17,5",
+  ["iPhone 15 Pro Max"]="iPhone16,2", ["iPhone 15 Pro"]="iPhone16,1", ["iPhone 15 Plus"]="iPhone15,5", ["iPhone 15"]="iPhone15,4",
+  ["iPhone 14 Pro Max"]="iPhone15,3", ["iPhone 14 Pro"]="iPhone15,2", ["iPhone 14 Plus"]="iPhone14,8", ["iPhone 14"]="iPhone14,7",
+  ["iPhone 13 Pro Max"]="iPhone14,3", ["iPhone 13 Pro"]="iPhone14,2", ["iPhone 13"]="iPhone14,5", ["iPhone 13 mini"]="iPhone14,4",
+  ["iPhone 12 Pro Max"]="iPhone13,4", ["iPhone 12 Pro"]="iPhone13,3", ["iPhone 12"]="iPhone13,2", ["iPhone 12 mini"]="iPhone13,1",
+  ["iPhone 11 Pro Max"]="iPhone12,5", ["iPhone 11 Pro"]="iPhone12,3", ["iPhone 11"]="iPhone12,1",
+  ["iPhone XS Max"]="iPhone11,6", ["iPhone XS"]="iPhone11,2", ["iPhone XR"]="iPhone11,8",
+}
+
+function M.set_device(hw, osver, loc) DEV.hw=hw; DEV.os=osver; if loc then DEV.loc=loc end; _ua=nil; _vsp=nil end
+
+local function _vs_params()
+  local code, body = _hget(VS_URL)
+  if code == 200 and body then
+    return body:match('"ProductType":"([^"]+)"'), body:match('"OSVersion":"([^"]+)"'), body:match('"LocaleIdentifier":"([^"]+)"')
+  end
+end
+
+-- Cache VietSpoof params trong 1 lan chay (ProductType->hw, OSVersion, Locale)
+local function _vsget()
+  if _vsp then return _vsp end
+  local pt, o, l = _vs_params()
+  _vsp = { hw = pt and MODEL_MAP[pt], os = o, loc = l }
+  return _vsp
+end
+local function _locale() return DEV.loc or _vsget().loc or "vi_VN" end
+
+-- UA lay LIVE theo device VietSpoof dang spoof (khop acc). Cache trong 1 lan chay.
+local function _get_ua()
+  if _ua then return _ua end
+  local v = _vsget()
+  _ua = string.format("[FBAN/FBIOS;FBAV/%s;FBBV/%s;FBDV/%s;FBMD/iPhone;FBSN/iOS;FBSV/%s;FBSS/3;FBID/phone;FBLC/%s;FBOP/5;FBRV/0]",
+                      FB_AV, FB_BV, DEV.hw or v.hw or "iPhone15,3", DEV.os or v.os or "17.5.1", _locale())
+  return _ua
+end
+
+local function _headers(tok)
+  return {
+    ["Authorization"]           = "OAuth " .. tok,
+    ["User-Agent"]              = _get_ua(),
+    ["Content-Type"]            = "application/x-www-form-urlencoded",
+    ["X-FB-Connection-Type"]    = "WIFI",
+    ["X-FB-HTTP-Engine"]        = "Liger",
+    ["X-FB-Connection-Quality"] = "EXCELLENT",
+  }
+end
+
+local function _enc(s) return (http.escape and http.escape(tostring(s))) or tostring(s) end
+local function _form(params)
+  local t = {}
+  for k, v in pairs(params) do t[#t+1] = k .. "=" .. _enc(v) end
+  return table.concat(t, "&")
+end
+
+local function _delay()
+  if M.max_delay and M.max_delay > 0 then sys.msleep(math.random(M.min_delay, M.max_delay) * 1000) end
+end
+local function _check_cap()
+  if M.daily_cap <= 0 then return true end
+  local day = os.date("%Y%m%d")
+  local d0, n0 = (_read(CNT_FILE) or ""):match("(%d+):(%d+)")
+  n0 = tonumber(n0) or 0
+  if d0 ~= day then n0 = 0 end
+  if n0 >= M.daily_cap then return false end
+  _write(CNT_FILE, day .. ":" .. (n0 + 1))
+  return true
+end
+
+local function _parse(body)
+  if not body then return nil end
+  local b = body:gsub("%s+$", "")
+  if b == "true"  then return { success = true } end
+  if b == "false" then return { success = false } end
+  local ok, j = pcall(json.decode, body)
+  if ok and type(j) == "table" then return j end
+  return { raw = body }
+end
+
+-- tien ich: ket qua coi la thanh cong?
+function M.ok(r)
+  return type(r) == "table" and (r.success == true or r.id ~= nil)
+end
+local function _is_190(j, body)
+  if type(j) == "table" and type(j.error) == "table" and tonumber(j.error.code) == 190 then return true end
+  return body ~= nil and body:find('"code":190') ~= nil
+end
+
+-- method POST/GET/DELETE; path "/{obj}/comments"; params khong gom access_token (dung header)
+local function _call(method, path, params, _retried)
+  local tok = M.get_token(false)
+  if not tok then return nil, "no_token" end
+  if not _check_cap() then return nil, "rate_limited" end
+  _delay()
+  local url, hdr = HOST .. path, _headers(tok)
+  local body = params and _form(params) or ""
+  local code, rbody
+  if method == "POST" then code, rbody = _hpost(url, hdr, body)
+  elseif method == "DELETE" then code, rbody = _hdelete(url, hdr)
+  else
+    if body ~= "" then url = url .. "?" .. body end
+    code, rbody = _hget(url, hdr)
+  end
+  local j = _parse(rbody)
+  if _is_190(j, rbody) and not _retried then
+    M.get_token(true)
+    return _call(method, path, params, true)
+  end
+  return j, code
+end
+M.call = _call
+
+function M.comment(obj, msg) return _call("POST", "/"..obj.."/comments", { message = msg, format = "json", locale = _locale() }) end
+function M.reply(cmt, msg)   return _call("POST", "/"..cmt.."/comments", { message = msg, format = "json", locale = _locale() }) end
+function M.like(obj)         return _call("POST", "/"..obj.."/likes",     { format = "json" }) end
+function M.react(obj, t)     return _call("POST", "/"..obj.."/reactions", { type = string.upper(t), format = "json" }) end
+function M.unreact(obj)      return _call("DELETE","/"..obj.."/likes",    nil) end
+function M.share(link, msg)  return _call("POST", "/me/feed",            { link = link, message = msg or "", format = "json" }) end
+function M.post(msg)         return _call("POST", "/me/feed",            { message = msg, format = "json" }) end
+function M.del(id)           return _call("DELETE","/"..id,               nil) end
+function M.me()              return _call("GET",  "/me",                  { fields = "id,name" }) end
+
+-- ===== DOC (read) =====
+function M.get(id, fields)  return _call("GET", "/" .. id, fields and { fields = fields } or nil) end
+function M.views(id)        return _call("GET", "/v19.0/" .. id, { fields = "id,permalink_url,length,views" }) end
+
+-- ===== FOLLOW / BO FOLLOW (chi an khi target bat "Nguoi theo doi") =====
+function M.follow(id)    return _call("POST",  "/" .. id .. "/subscribers", { format = "json" }) end
+function M.unfollow(id)  return _call("DELETE","/" .. id .. "/subscribers", nil) end
+
+-- ===== REPLY / REACT COMMENT (cung endpoint, truyen comment id) =====
+function M.react_cmt(cmt, t) return M.react(cmt, t) end
+
+-- Reaction SET DUOC qua REST /reactions (do LIVE 2026-12-03, object non-group):
+--   6 co dien LIKE/LOVE/WOW/HAHA/SAD/ANGRY -> thay doi viewer_reaction dung type.
+-- CARE/THANKFUL/PRIDE/FIRE/HUNDRED: nam trong enum hop le nhung set -> "(#200) Permissions error" => CHI lam duoc qua GUI.
+-- GROUP post: ca edge /reactions bi chan ("Unsupported post request"); chi /likes (composite gid_pid) an (plain like).
+M.REACT_REST = { LIKE=true, LOVE=true, WOW=true, HAHA=true, SAD=true, ANGRY=true }
+
+-- object con song/ truy cap duoc khong? GET BARE id (group tra composite). true=song, false=chet.
+function M.alive(id)
+  local r = M.get(id, "id")
+  return type(r) == "table" and r.id ~= nil
+end
+
+-- ===== CHECK COMMENT SPAM / BI AN / BI GO =====
+-- FB KHONG co field is_spam. Doc comment node (is_hidden/can_remove) CHI chay version v2.2..v7.x;
+-- v8.0+ -> "(#12) Prefer GraphCommentNode ... deprecated"; khong version -> "hide_unhide_comments requires v2.2+".
+local CVER = "/v7.0"
+-- Trang thai 1 comment: "ok" | "hidden"(bi an = FB coi spam/kem chat luong) | "gone"(da bi go/xoa, subcode 33) | "err"
+function M.cmt_status(cid)
+  local r = _call("GET", CVER .. "/" .. cid, { fields = "id,is_hidden,can_remove" })
+  if type(r) == "table" then
+    if r.id then return (r.is_hidden == true) and "hidden" or "ok", r end
+    if type(r.error) == "table" then
+      local sub = tonumber(r.error.error_subcode)
+      if sub == 33 or tostring(r.error.message or ""):lower():find("does not exist", 1, true) then return "gone", r end
+    end
+  end
+  return "err", r
+end
+-- Bi FB coi la spam? (an hoac da bi go). Tra: isSpam(bool), status(string)
+function M.cmt_spam(cid) local s = M.cmt_status(cid); return (s == "hidden" or s == "gone"), s end
+-- Go comment cua chinh minh (DELETE /{cid}). Chi go duoc neu can_remove / la comment cua minh.
+function M.cmt_remove(cid) return M.del(cid) end
+-- Check 1 loat cid. remove_bad=true -> CHI go comment "hidden" (bi an); "gone"(bi tu choi) da tu mat; "ok"(song) GIU NGUYEN.
+-- Tra: out(map cid->trang thai), sum{ok,hidden,gone,removed,err}
+function M.cmt_check(cids, remove_bad)
+  local out, sum = {}, { ok = 0, hidden = 0, gone = 0, removed = 0, err = 0 }
+  for _, cid in ipairs(cids) do
+    local st = M.cmt_status(cid)
+    if st == "ok" then sum.ok = sum.ok + 1
+    elseif st == "gone" then sum.gone = sum.gone + 1          -- bi tu choi/go roi, khong can lam gi
+    elseif st == "hidden" then
+      sum.hidden = sum.hidden + 1
+      if remove_bad then
+        if M.ok(M.cmt_remove(cid)) then st = "hidden_removed"; sum.removed = sum.removed + 1 else st = "hidden_rm_fail" end
+      end
+    else sum.err = sum.err + 1 end
+    out[cid] = st
+  end
+  return out, sum
+end
+
+-- ===== UPLOAD ANH =====
+-- src: url cong khai (FB tu fetch) | bytes jpeg (multipart) | {url=}/{data=}. Tra {id=photo_id}.
+local function _norm_src(src)
+  if type(src) == "table" then return src end
+  if type(src) == "string" then
+    if src:match("^https?://") then return { url = src } else return { data = src } end
+  end
+  return nil
+end
+local function _upload_photo(src, published, caption)
+  local s = _norm_src(src)
+  if not s then return { raw = "no_image" } end
+  local tok = M.get_token(false)
+  if not tok then return { raw = "no_token" } end
+  local params = { published = published and "true" or "false" }
+  if caption and caption ~= "" then params.caption = caption end
+  if s.url then
+    params.url = s.url
+    return (_call("POST", "/me/photos", params))
+  end
+  local q = {}
+  for k, v in pairs(params) do q[#q + 1] = k .. "=" .. _enc(v) end
+  local bd = "----FBAPI" .. tostring(os.time()) .. tostring(math.random(1000, 9999))
+  local body = "--" .. bd .. "\r\n"
+    .. 'Content-Disposition: form-data; name="source"; filename="a.jpg"\r\n'
+    .. "Content-Type: image/jpeg\r\n\r\n" .. s.data .. "\r\n--" .. bd .. "--\r\n"
+  local hdr = _headers(tok)
+  hdr["Content-Type"] = "multipart/form-data; boundary=" .. bd
+  _delay()
+  local code, rbody = _hpost(HOST .. "/me/photos?" .. table.concat(q, "&"), hdr, body)
+  return _parse(rbody), code
+end
+M.upload_photo = _upload_photo
+
+-- Set avatar + caption (upload unpublished -> /me/picture)
+function M.avatar(src, caption)
+  local r = _upload_photo(src, false)
+  local pid = type(r) == "table" and r.id
+  if not pid then return r end
+  return _call("POST", "/me/picture", { photo = pid, caption = caption or "", format = "json" })
+end
+
+-- Dang anh len feed + caption (upload unpublished -> /me/feed attached_media). 1 anh.
+function M.photo(src, caption)
+  local r = _upload_photo(src, false)
+  local pid = type(r) == "table" and r.id
+  if not pid then return r end
+  return _call("POST", "/me/feed",
+    { message = caption or "", ["attached_media[0]"] = '{"media_fbid":"' .. pid .. '"}', format = "json" })
+end
+
+-- alias biem cam tieng Viet
+M.EMO = { like="LIKE", tim="LOVE", yeu="LOVE", thuong="CARE", haha="HAHA", wow="WOW", buon="SAD", phanno="ANGRY" }
+
+return M

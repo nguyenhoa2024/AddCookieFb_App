@@ -329,7 +329,7 @@ static void startKeepAlive(void){
     UIColor *orange=[UIColor colorWithRed:0.95 green:0.52 blue:0.10 alpha:1];
     UIColor *gray=[UIColor colorWithWhite:0.45 alpha:1];
 
-    UILabel *title=[UILabel new]; title.text=@"⚡ FB FarmKit"; title.textColor=fbblue;
+    UILabel *title=[UILabel new]; title.text=@"⚡ Pury"; title.textColor=fbblue;
     title.font=[UIFont systemFontOfSize:20 weight:UIFontWeightBold];
 
     // ----- the status card -----

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>FB FarmKit</string>
+	<string>Pury</string>
 	<key>CFBundleExecutable</key>
 	<string>FBFarmKit</string>
 	<key>CFBundleIdentifier</key>

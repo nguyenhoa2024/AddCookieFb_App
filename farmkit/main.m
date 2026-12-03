@@ -305,6 +305,9 @@ static NSString *extractObjectId(NSString *s){
     if (js && jo) return [NSString stringWithFormat:@"%@_%@",jo,js];
     NSString *tl=firstGroup(s,@"\"top_level_post_id\":\"?([0-9]+)"); if (tl) return tl;
     NSString *pi=firstGroup(s,@"\"post_id\":\"?([0-9]+)");           if (pi) return pi;
+    // Profile/UID (CUOI cung -> post luon uu tien): profile.php?id= tren URL; vanity -> body co fb://profile/<uid>.
+    NSString *uf=firstGroup(s,@"profile\\.php\\?id=([0-9]+)");       if (uf) return uf;
+    NSString *fp=firstGroup(s,@"fb://profile/([0-9]+)");             if (fp) return fp;
     return nil;
 }
 static NSString *resolveObject(NSString *x){

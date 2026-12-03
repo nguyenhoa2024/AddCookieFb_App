@@ -268,13 +268,14 @@ static NSString *resolveGroupId(NSString *x){
     return firstGroup(b,@"groups/([0-9]+)");
 }
 
-// GET 1 URL (browser UA + cookie FB neu co, de FB tra noi dung that thay vi tuong login)
-// -> body; *finalOut = URL CUOI sau redirect (share/p -> permalink that).
+// GET 1 URL LOGGED-OUT (browser UA, KHONG cookie) -> FB tra trang nhe (~5KB) co link canonical /posts/N.
+// Neu gui cookie: may da login -> FB tra trang JS dang-nhap (~45KB) KHONG co /posts/N -> boc id fail
+// (da can tren 248 cookie_len=185: NOcookie extract OK, cookie extract=nil). -> finalOut = URL cuoi sau redirect.
 static NSString *httpGetBody(NSString *url, NSString **finalOut){
     NSURL *u=[NSURL URLWithString:url]; if (!u){ if (finalOut) *finalOut=url; return @""; }
     NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:u]; req.timeoutInterval=20;
+    req.HTTPShouldHandleCookies=NO;   // ep logged-out, khong dinh cookie tu shared store
     [req setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1" forHTTPHeaderField:@"User-Agent"];
-    if (gCookie.length) [req setValue:gCookie forHTTPHeaderField:@"Cookie"];
     dispatch_semaphore_t sem=dispatch_semaphore_create(0);
     __block NSString *b=@""; __block NSString *fin=url;
     NSURLSessionDataTask *t=[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){

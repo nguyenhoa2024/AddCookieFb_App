@@ -314,12 +314,12 @@ static NSString *resolveObject(NSString *x){
     if (!x.length) return x;
     x=[x stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (!x.length) return x;
+    NSString *r1=extractObjectId(x); if (r1) return r1;        // parse THANG truoc gate URL: bat ca fb://profile/<uid>, profile.php, /posts, photo... (id so tran khong khop pattern nao nen vo hai)
     BOOL isURL=([x rangeOfString:@"http"].location!=NSNotFound)
             || ([x rangeOfString:@"facebook.com"].location!=NSNotFound)
             || ([x rangeOfString:@"fb.watch"].location!=NSNotFound);
-    if (!isURL) return x;                      // da la id/path thuan
-    NSString *r1=extractObjectId(x); if (r1) return r1;        // parse thang tu link
-    NSString *fin=nil; NSString *body=httpGetBody(x,&fin);     // share/pfbid: tai (co cookie) roi parse
+    if (!isURL) return x;                      // id so / path thuan -> giu (canonicalId nang neu can)
+    NSString *fin=nil; NSString *body=httpGetBody(x,&fin);     // share/pfbid: tai LOGGED-OUT roi parse
     NSString *r2=extractObjectId([NSString stringWithFormat:@"%@\n%@", fin?:@"", body?:@""]);
     return r2?:x;                              // khong resolve duoc -> tra nguyen de user thay
 }

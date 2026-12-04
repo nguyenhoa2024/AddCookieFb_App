@@ -14,9 +14,6 @@
 #import <errno.h>
 #import <string.h>
 #import <stdlib.h>
-#import <ifaddrs.h>
-#import <net/if.h>
-#import <arpa/inet.h>
 #import <time.h>
 #import <AVFoundation/AVFoundation.h>
 #import <UserNotifications/UserNotifications.h>
@@ -552,65 +549,6 @@ static NSString *farmStr(id v){
     if ([v isKindOfClass:[NSNumber class]]) return [v stringValue];
     return @"";
 }
-// ===== Log su kien farm (casino-skip) len server device-debug clonesnew de DE LOC =====
-// Base PUBLIC (khong secret). Key ck_ KHONG hardcode (repo public) -> nhap 1 lan o Farm page, luu NSUserDefaults "cn_log_key".
-#define CN_BASE @"https://view.clonesnew.com"
-static void setLogKey(NSString *k){ [[NSUserDefaults standardUserDefaults] setObject:(k?:@"") forKey:@"cn_log_key"]; }
-static NSString *logKey(void){ return [[[NSUserDefaults standardUserDefaults] stringForKey:@"cn_log_key"]?:@"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]; }
-// GET/POST JSON toi clonesnew, header X-API-Key. nil neu chua nhap key.
-static NSDictionary *cnCall(NSString *method, NSString *path, NSDictionary *bodyObj){
-    NSString *key=logKey(); if (!key.length) return nil;
-    NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:[CN_BASE stringByAppendingString:path]]];
-    req.HTTPMethod=method; req.timeoutInterval=20;
-    [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
-    [req setValue:key forHTTPHeaderField:@"X-API-Key"];
-    if (bodyObj) req.HTTPBody=[NSJSONSerialization dataWithJSONObject:bodyObj options:0 error:nil];
-    dispatch_semaphore_t sem=dispatch_semaphore_create(0);
-    __block NSDictionary *out=nil;
-    NSURLSessionDataTask *t=[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data,NSURLResponse *resp,NSError *err){
-        if (!err && data.length){ id o=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]; if ([o isKindOfClass:[NSDictionary class]]) out=o; }
-        dispatch_semaphore_signal(sem);
-    }];
-    [t resume];
-    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW,(int64_t)25*NSEC_PER_SEC));
-    return out;
-}
-static NSString *deviceLanIP(void){
-    struct ifaddrs *ifs=NULL; NSString *ip=nil;
-    if (getifaddrs(&ifs)==0){
-        for (struct ifaddrs *p=ifs; p; p=p->ifa_next)
-            if (p->ifa_addr && p->ifa_addr->sa_family==AF_INET && (p->ifa_flags&IFF_UP) && !(p->ifa_flags&IFF_LOOPBACK) && strcmp(p->ifa_name,"en0")==0){
-                char b[INET_ADDRSTRLEN]={0}; inet_ntop(AF_INET,&((struct sockaddr_in*)p->ifa_addr)->sin_addr,b,sizeof(b));
-                ip=[NSString stringWithUTF8String:b]; break;
-            }
-        freeifaddrs(ifs);
-    }
-    return ip;
-}
-// deviceId tren server = dev khop host/name == LAN IP may nay. Cache (retry neu lan dau chua ra).
-static NSString *cnDeviceId(void){
-    static NSString *cached=nil; if (cached.length) return cached;
-    NSString *myip=deviceLanIP(); if (!myip.length) return nil;
-    id devs=cnCall(@"GET",@"/api/device/list",nil)[@"devices"];
-    if ([devs isKindOfClass:[NSArray class]]) for (NSDictionary *dev in devs){
-        if (![dev isKindOfClass:[NSDictionary class]]) continue;
-        if ([farmStr(dev[@"host"]) isEqualToString:myip]||[farmStr(dev[@"name"]) isEqualToString:myip]){ cached=farmStr(dev[@"id"]); break; }
-    }
-    return cached.length?cached:nil;
-}
-// Gui 1 event casino-skip (fire-and-forget, chay nen, loi khong anh huong farm). LOC o web bang application=FB_FarmKit.
-static void cnLogCasino(NSString *uid, NSString *obj, NSString *action, NSString *text){
-    if (!logKey().length) return;
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT,0), ^{
-        NSString *did=cnDeviceId(); if (!did.length) return;
-        NSString *evid=[NSString stringWithFormat:@"casino_%ld_%u",(long)time(NULL),arc4random_uniform(99999)];
-        cnCall(@"POST",@"/api/device-debug/event",@{
-            @"deviceId":did, @"eventId":evid, @"eventType":@"ERROR", @"application":@"FB_FarmKit",
-            @"message":[NSString stringWithFormat:@"⛔ CASINO-SKIP | uid=%@ obj=%@ action=%@", uid?:@"", obj?:@"", action?:@""],
-            @"log":text?:@"", @"deviceIp":deviceLanIP()?:@"",
-            @"info":@{@"uid":uid?:@"", @"object_id":obj?:@"", @"action":action?:@"", @"text":text?:@""} });
-    });
-}
 // Bo hau to _all/_thailand/_us/_cmt -> action goc (commentfb|comment|like|love|care|haha|wow|sad|angry|follow|share)
 static NSString *farmBaseAction(NSString *a){
     NSString *s=a?:@""; NSArray *suf=@[@"_all",@"_thailand",@"_us",@"_cmt"]; BOOL ch=YES;
@@ -640,6 +578,23 @@ static BOOL farmTextIsCasino(NSString *s){
     ]; });
     for (NSString *k in KW) if ([flat rangeOfString:k].location!=NSNotFound) return YES;
     return NO;
+}
+// Log cmt casino bi chan — GON tren TIPA: gom in-memory (cap 300), phuc vu qua HTTP server san co 127.0.0.1:9090/casino.
+// Keo ve bang chinh tooling XXTouch (spawn curl localhost) roi loc. Khong server ngoai / key / round-trip moi lan.
+static NSMutableArray *gCasinoLog;   // moi phan tu: @{t,uid,object_id,action,text}
+static void casinoLogAdd(NSString *uid, NSString *obj, NSString *action, NSString *text){
+    @synchronized(@"cslog"){
+        if (!gCasinoLog) gCasinoLog=[NSMutableArray array];
+        [gCasinoLog addObject:@{ @"t":@((long long)time(NULL)), @"uid":uid?:@"", @"object_id":obj?:@"", @"action":action?:@"", @"text":text?:@"" }];
+        while (gCasinoLog.count>300) [gCasinoLog removeObjectAtIndex:0];
+    }
+}
+static NSString *buildCasinoJSON(void){
+    @synchronized(@"cslog"){
+        NSArray *a=gCasinoLog?[gCasinoLog copy]:@[];
+        NSData *d=[NSJSONSerialization dataWithJSONObject:@{@"count":@(a.count),@"items":a} options:0 error:nil];
+        return d?[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]:@"{\"count\":0,\"items\":[]}";
+    }
 }
 static NSString *farmBareId(NSDictionary *job){
     id oid=job[@"object_id"]; if ([oid isKindOfClass:[NSString class]]&&[oid length]) return oid;
@@ -750,7 +705,7 @@ static void serverLoop(void){
                 NSString *req=[NSString stringWithUTF8String:buf]?:@"", *path=@"/";
                 NSRange a=[req rangeOfString:@" "];
                 if (a.location!=NSNotFound){ NSString *r=[req substringFromIndex:a.location+1]; NSRange b=[r rangeOfString:@" "]; if(b.location!=NSNotFound) path=[r substringToIndex:b.location]; }
-                NSString *js = [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
+                NSString *js = [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/casino"]?buildCasinoJSON() : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
                 sendResp(c,[js dataUsingEncoding:NSUTF8StringEncoding]);
             }
             close(c);
@@ -800,7 +755,7 @@ static void startKeepAlive(void){
 @property(strong) CAGradientLayer *bgGrad;
 @end
 @interface FarmVC : UIViewController <UITextFieldDelegate>
-@property(strong) UITextField *tokF, *uidF, *countF, *delayF, *logKeyF;   // TDTT token, uid farm, so luot, delay phut, log key clonesnew
+@property(strong) UITextField *tokF, *uidF, *countF, *delayF;   // TDTT token, uid farm, so luot, delay phut
 @property(strong) UITextView *out;
 @property(strong) UILabel *status;
 @property(strong) CAGradientLayer *bgGrad;
@@ -1647,9 +1602,6 @@ static void startKeepAlive(void){
     self.tokF=[self f:@"🔑 TDTT API token  (Bearer xxx|yyy) — lưu máy, KHÔNG lên git"];
     self.tokF.text=tdttToken();
     [self.tokF addTarget:self action:@selector(tokChanged) forControlEvents:UIControlEventEditingChanged];  // tu luu NGAY khi go -> dong app mo lai khong hoi
-    self.logKeyF=[self f:@"🗝️ Log key clonesnew (ck_… — tuỳ chọn, để trống = tắt log casino) — lưu máy"];
-    self.logKeyF.text=logKey();
-    [self.logKeyF addTarget:self action:@selector(logKeyChanged) forControlEvents:UIControlEventEditingChanged];
     self.uidF=[self f:@"🆔 UID / link profile page farm (tuỳ chọn — Cấu hình UID tự lấy page trên máy)"];
     self.countF=[self f:@"🔁 Số lần (0=∞)"]; self.countF.keyboardType=UIKeyboardTypeNumberPad;
     self.delayF=[self f:@"⏱ Delay"]; self.delayF.keyboardType=UIKeyboardTypeDecimalPad;
@@ -1704,7 +1656,7 @@ static void startKeepAlive(void){
     self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
     [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:230].active=YES;
 
-    NSMutableArray *vItems=[@[head,card,self.tokF,self.logKeyF,self.uidF,drow,tHead] mutableCopy];
+    NSMutableArray *vItems=[@[head,card,self.tokF,self.uidF,drow,tHead] mutableCopy];
     [vItems addObjectsFromArray:typeRows];
     [vItems addObjectsFromArray:@[r0,r1,self.out]];
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:vItems];
@@ -1762,7 +1714,6 @@ static void startKeepAlive(void){
 - (void)sleepStop:(double)sec{ double e=0; while (e<sec && !gFarmStop){ [NSThread sleepForTimeInterval:1.0]; e+=1.0; } }
 - (void)doClose{ gFarmStop=YES; gActToken=gToken; gActLabel=@"Acc chính"; [self dismissViewControllerAnimated:YES completion:nil]; }
 - (void)tokChanged{ setTdttToken([self trim:self.tokF.text]); }   // persist moi keystroke (NSUserDefaults)
-- (void)logKeyChanged{ setLogKey([self trim:self.logKeyF.text]); }
 
 // ----- chon page (dung ACC token liet ke /me/accounts, giong PageVC) -----
 - (void)doPickPage{
@@ -1860,9 +1811,9 @@ static void startKeepAlive(void){
         if (!obj.length){ die=YES; note=@"không có object_id"; }
         else if ([base isEqualToString:@"commentfb"]||[base isEqualToString:@"comment"]){
             NSString *txt=farmJobText(job);
-            if (farmTextIsCasino(txt)){                    // data casino/co bac -> KHONG cmt, bao job die + log len web
+            if (farmTextIsCasino(txt)){                    // data casino/co bac -> KHONG cmt, bao job die + gom vao /casino
                 ok=NO; die=YES; note=[NSString stringWithFormat:@"⛔ bỏ qua (nghi casino/cờ bạc): %@", txt.length>40?[[txt substringToIndex:40] stringByAppendingString:@"…"]:txt];
-                cnLogCasino(uid, obj, action, txt);
+                casinoLogAdd(uid, obj, action, txt);
             } else {
                 res=fbCall(@"POST",[NSString stringWithFormat:@"%@/comments",obj],@{@"message":txt,@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"cmt %@",obj];
             }

@@ -647,6 +647,7 @@ static void startKeepAlive(void){
 @property(strong) CAGradientLayer *bgGrad;
 @property(strong) NSArray *pages;                                // {id,name,access_token,category}
 @property(copy)   NSString *selId, *selName, *selTok;            // page dang chon
+@property(assign) NSInteger logN;                                // dem dong log -> tu clear moi 50 dong
 @end
 @implementation VC
 - (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
@@ -1472,7 +1473,7 @@ static void startKeepAlive(void){
 - (void)logln:(NSString *)s{
     dispatch_async(dispatch_get_main_queue(), ^{
         NSString *cur=self.out.text?:@"";
-        if (cur.length>8000) cur=[cur substringFromIndex:cur.length-6000];
+        if (++self.logN>=50){ cur=@""; self.logN=0; }   // tu clear moi 50 dong ghi -> do leak RAM/dung luong
         self.out.text=[NSString stringWithFormat:@"%@%@%@", cur, cur.length?@"\n":@"", s];
         [self.out scrollRangeToVisible:NSMakeRange(self.out.text.length,0)];
     });
@@ -1532,7 +1533,7 @@ static void startKeepAlive(void){
     if (![self saveTokOrWarn]) return;
     NSString *auth=tdttToken();
     NSString *manual=[self trim:self.uidF.text];
-    self.out.text=@"… Lấy danh sách Page trên máy (/me/accounts) rồi cấu hình UID…";
+    self.out.text=@"… Lấy danh sách Page trên máy (/me/accounts) rồi cấu hình UID…"; self.logN=0;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         gActToken=gToken;                                       // liet ke page = acc token
         NSInteger c0=0; NSString *res=fbCall(@"GET",@"me/accounts?fields=id,name,access_token,category",nil,&c0);
@@ -1609,6 +1610,7 @@ static void startKeepAlive(void){
     NSString *tok=self.selTok, *name=self.selName, *auth=tdttToken();
     self.out.text=[NSString stringWithFormat:@"🚜 BẮT ĐẦU FARM\nPage: %@\nSố lượt: %@  •  Delay: %g phút",
         name, cnt>0?@(cnt).stringValue:@"∞ (đến khi Dừng)", dmin];
+    self.logN=0;
     [self showStatus];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
         NSString *uid=raw;

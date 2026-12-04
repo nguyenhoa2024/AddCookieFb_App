@@ -14,7 +14,6 @@
 #import <errno.h>
 #import <string.h>
 #import <stdlib.h>
-#import <time.h>
 #import <AVFoundation/AVFoundation.h>
 #import <UserNotifications/UserNotifications.h>
 
@@ -579,23 +578,6 @@ static BOOL farmTextIsCasino(NSString *s){
     for (NSString *k in KW) if ([flat rangeOfString:k].location!=NSNotFound) return YES;
     return NO;
 }
-// Log cmt casino bi chan — GON tren TIPA: gom in-memory (cap 300), phuc vu qua HTTP server san co 127.0.0.1:9090/casino.
-// Keo ve bang chinh tooling XXTouch (spawn curl localhost) roi loc. Khong server ngoai / key / round-trip moi lan.
-static NSMutableArray *gCasinoLog;   // moi phan tu: @{t,uid,object_id,action,text}
-static void casinoLogAdd(NSString *uid, NSString *obj, NSString *action, NSString *text){
-    @synchronized(@"cslog"){
-        if (!gCasinoLog) gCasinoLog=[NSMutableArray array];
-        [gCasinoLog addObject:@{ @"t":@((long long)time(NULL)), @"uid":uid?:@"", @"object_id":obj?:@"", @"action":action?:@"", @"text":text?:@"" }];
-        while (gCasinoLog.count>300) [gCasinoLog removeObjectAtIndex:0];
-    }
-}
-static NSString *buildCasinoJSON(void){
-    @synchronized(@"cslog"){
-        NSArray *a=gCasinoLog?[gCasinoLog copy]:@[];
-        NSData *d=[NSJSONSerialization dataWithJSONObject:@{@"count":@(a.count),@"items":a} options:0 error:nil];
-        return d?[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]:@"{\"count\":0,\"items\":[]}";
-    }
-}
 static NSString *farmBareId(NSDictionary *job){
     id oid=job[@"object_id"]; if ([oid isKindOfClass:[NSString class]]&&[oid length]) return oid;
     id lnk=job[@"link"];      if ([lnk isKindOfClass:[NSString class]]&&[lnk length]) return lnk;
@@ -705,7 +687,7 @@ static void serverLoop(void){
                 NSString *req=[NSString stringWithUTF8String:buf]?:@"", *path=@"/";
                 NSRange a=[req rangeOfString:@" "];
                 if (a.location!=NSNotFound){ NSString *r=[req substringFromIndex:a.location+1]; NSRange b=[r rangeOfString:@" "]; if(b.location!=NSNotFound) path=[r substringToIndex:b.location]; }
-                NSString *js = [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/casino"]?buildCasinoJSON() : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
+                NSString *js = [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
                 sendResp(c,[js dataUsingEncoding:NSUTF8StringEncoding]);
             }
             close(c);
@@ -1811,9 +1793,8 @@ static void startKeepAlive(void){
         if (!obj.length){ die=YES; note=@"không có object_id"; }
         else if ([base isEqualToString:@"commentfb"]||[base isEqualToString:@"comment"]){
             NSString *txt=farmJobText(job);
-            if (farmTextIsCasino(txt)){                    // data casino/co bac -> KHONG cmt, bao job die + gom vao /casino
+            if (farmTextIsCasino(txt)){                    // data casino/co bac -> KHONG cmt, bao job die
                 ok=NO; die=YES; note=[NSString stringWithFormat:@"⛔ bỏ qua (nghi casino/cờ bạc): %@", txt.length>40?[[txt substringToIndex:40] stringByAppendingString:@"…"]:txt];
-                casinoLogAdd(uid, obj, action, txt);
             } else {
                 res=fbCall(@"POST",[NSString stringWithFormat:@"%@/comments",obj],@{@"message":txt,@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"cmt %@",obj];
             }

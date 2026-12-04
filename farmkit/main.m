@@ -374,13 +374,14 @@ static NSString *canonicalId(NSString *oid){
     NSString *b=fbCall(@"GET",[oid stringByAppendingString:@"?fields=id"],nil,NULL);
     return firstGroup(b,@"\"id\"\\s*:\\s*\"([0-9]+_[0-9]+)\"")?:oid;
 }
-// Link /share/* la REDIRECT rut gon -> FB kho scrape khi me/feed link= -> post rong. Doi ve permalink_url THAT.
+// Link /share/* la REDIRECT rut gon -> FB kho scrape khi me/feed link= -> post rong.
+// Doi ve URL SACH facebook.com/<owner>/posts/<post> (story.php bi FB tu choi code 100).
 static NSString *canonShareLink(NSString *link){
     if ([link rangeOfString:@"/share/"].location==NSNotFound) return link;   // da la link thuong
     NSString *oid=canonicalId(resolveObject(link)); if (!oid.length) return link;
-    NSInteger c=0; NSString *r=fbCall(@"GET",[oid stringByAppendingString:@"?fields=permalink_url"],nil,&c);
-    NSString *pl=firstGroup(r,@"\"permalink_url\"\\s*:\\s*\"([^\"]+)\"");
-    return pl.length?[pl stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"]:link;
+    NSArray *p=[oid componentsSeparatedByString:@"_"];
+    if (p.count==2) return [NSString stringWithFormat:@"https://www.facebook.com/%@/posts/%@",p[0],p[1]];
+    return link;
 }
 // Share = POST me/feed link= , roi GET status_type cua post vua tao de biet FB co dinh kem RESHARE that
 // (status_type=shared_story) hay chi la post thuong (FB khong scrape duoc link -> chi con caption/rong).

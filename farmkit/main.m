@@ -559,15 +559,9 @@ static NSString *farmJobText(NSDictionary *job){
     static NSArray *CMT; static dispatch_once_t o; dispatch_once(&o,^{ CMT=@[@"Hay qua",@"Dep qua",@"Tuyet voi",@"Qua dinh",@"Ung ho ban",@"Thich qua",@"Qua hay",@"Xuat sac",@"Qua tuyet",@"Chat luong",@"Qua ok luon",@"Rat hay",@"Qua chat"]; });
     return CMT[arc4random_uniform((uint32_t)CMT.count)];
 }
-// Nhan dien cmt CASINO/co bac (data ban tu job). Chuan hoa: thuong hoa + d->d + bo dau + bo ky tu khong alnum
-// -> 1 chuoi lien (bat ca "nổ hũ", "n o h u", "n.ổ.h.ũ"), roi do keyword + brand nha cai + telegram.
-static BOOL farmTextIsCasino(NSString *s){
-    if (![s isKindOfClass:[NSString class]] || !s.length) return NO;
-    NSString *low=[[s lowercaseString] stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
-    NSMutableString *m=[[low decomposedStringWithCanonicalMapping] mutableCopy];
-    CFStringTransform((__bridge CFMutableStringRef)m, NULL, kCFStringTransformStripCombiningMarks, false);
-    if ([m rangeOfString:@"t.me/"].location!=NSNotFound) return YES;
-    NSString *flat=[[m componentsSeparatedByCharactersInSet:[[NSCharacterSet alphanumericCharacterSet] invertedSet]] componentsJoinedByString:@""];
+// ===== Tu khoa CASINO/co bac — SUA THU CONG tren app (luu NSUserDefaults "casino_kw", moi dong 1 tu). =====
+// Trong = dung danh sach mac dinh. User go tu nhien (co dau/khoang trang) van khop vi chuan hoa ca 2 phia.
+static NSArray *casinoDefaultKW(void){
     static NSArray *KW; static dispatch_once_t o; dispatch_once(&o,^{ KW=@[
         @"nohu",@"taixiu",@"xocdia",@"cacuoc",@"nhacai",@"lode",@"danhbai",@"gamebai",@"danhlo",@"danhde",
         @"doithuong",@"soicau",@"keonhacai",@"baucua",@"slotgame",@"quayhu",@"nasohu",@"napthe",@"naprut",
@@ -575,7 +569,42 @@ static BOOL farmTextIsCasino(NSString *s){
         @"new88",@"sv388",@"debet",@"f8bet",@"sodo66",@"kubet",@"typhu88",@"may88",@"vn88",@"shbet",
         @"8xbet",@"mu88",@"qh88",@"fb88",@"33win",@"hi88",@"win79",@"lucky88",@"nbet",@"789club"
     ]; });
-    for (NSString *k in KW) if ([flat rangeOfString:k].location!=NSNotFound) return YES;
+    return KW;
+}
+static NSString *casinoDefaultText(void){ return [casinoDefaultKW() componentsJoinedByString:@"\n"]; }
+static void setCasinoKW(NSString *t){ [[NSUserDefaults standardUserDefaults] setObject:(t?:@"") forKey:@"casino_kw"]; }
+static NSString *casinoKWText(void){   // text hien trong editor: list user (neu co) hoac mac dinh
+    NSString *u=[[NSUserDefaults standardUserDefaults] stringForKey:@"casino_kw"];
+    return ([u isKindOfClass:[NSString class]] && [u stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length) ? u : casinoDefaultText();
+}
+// Chuan hoa flat: thuong hoa + d->d + bo dau + bo ky tu khong alnum -> 1 chuoi lien (bat "nổ hũ"/"n o h u"/"n.ổ.h.ũ").
+static NSString *casinoNorm(NSString *s){
+    NSString *low=[[s?:@"" lowercaseString] stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
+    NSMutableString *m=[[low decomposedStringWithCanonicalMapping] mutableCopy];
+    CFStringTransform((__bridge CFMutableStringRef)m, NULL, kCFStringTransformStripCombiningMarks, false);
+    return [[m componentsSeparatedByCharactersInSet:[[NSCharacterSet alphanumericCharacterSet] invertedSet]] componentsJoinedByString:@""];
+}
+// Tu khoa (user/mac dinh) da chuan hoa. Cache theo chuoi raw -> sua trong app la cap nhat ngay, khong can build lai.
+static NSArray *casinoNormKW(void){
+    static NSString *lastRaw=nil; static NSArray *cache=nil;
+    @synchronized(@"ckw"){
+        NSString *raw=casinoKWText();
+        if (cache && [raw isEqualToString:lastRaw]) return cache;
+        NSMutableArray *out=[NSMutableArray array];
+        for (NSString *line in [raw componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]])
+            for (NSString *tok in [line componentsSeparatedByString:@","]){ NSString *n=casinoNorm(tok); if (n.length>=2) [out addObject:n]; }
+        lastRaw=[raw copy]; cache=[out copy];
+        return cache;
+    }
+}
+static BOOL farmTextIsCasino(NSString *s){
+    if (![s isKindOfClass:[NSString class]] || !s.length) return NO;
+    NSString *low=[[s lowercaseString] stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
+    if ([low rangeOfString:@"t.me/"].location!=NSNotFound) return YES;   // telegram luon chan (tu khoa flat khong giu dau /)
+    NSMutableString *m=[[low decomposedStringWithCanonicalMapping] mutableCopy];
+    CFStringTransform((__bridge CFMutableStringRef)m, NULL, kCFStringTransformStripCombiningMarks, false);
+    NSString *flat=[[m componentsSeparatedByCharactersInSet:[[NSCharacterSet alphanumericCharacterSet] invertedSet]] componentsJoinedByString:@""];
+    for (NSString *k in casinoNormKW()) if ([flat rangeOfString:k].location!=NSNotFound) return YES;
     return NO;
 }
 static NSString *farmBareId(NSDictionary *job){
@@ -752,6 +781,7 @@ static void startKeepAlive(void){
 @property(strong) NSMutableSet *farmTypes;                       // field dang chon -> get-jobs chi lay cac loai nay
 @property(strong) NSMutableArray *typeBtns;                      // nut chip de doi mau khi toggle
 @property(strong) UIButton *cmtBtn;                              // nut chon quoc gia CMT
+@property(strong) UITextView *casinoTV;                          // editor tu khoa casino (sua thu cong)
 @property(copy)   NSString *cmtCountry;                          // vn|all|thailand|us -> suffix field commentfb
 @property(copy)   NSString *curFarmPage;                         // ten page dang farm (hien khi xoay page)
 @end
@@ -1627,6 +1657,7 @@ static void startKeepAlive(void){
     [self.cmtBtn addTarget:self action:@selector(doCmtCountry) forControlEvents:UIControlEventTouchUpInside];
     [self.cmtBtn.heightAnchor constraintEqualToConstant:34].active=YES;
     [self.cmtBtn.widthAnchor constraintEqualToConstant:150].active=YES;
+    UIButton *casinoBtn=[self b:@"🎰 Sửa từ khoá casino (chặn cmt cờ bạc)" sel:@selector(doEditCasino) color:gray];
     UILabel *tHdr=[UILabel new]; tHdr.text=@"Loại tương tác:";
     tHdr.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; tHdr.textColor=[UIColor colorWithWhite:0.33 alpha:1];
     UIStackView *tHead=[[UIStackView alloc] initWithArrangedSubviews:@[tHdr,[UIView new],self.cmtBtn]];
@@ -1640,6 +1671,7 @@ static void startKeepAlive(void){
 
     NSMutableArray *vItems=[@[head,card,self.tokF,self.uidF,drow,tHead] mutableCopy];
     [vItems addObjectsFromArray:typeRows];
+    [vItems addObject:casinoBtn];
     [vItems addObjectsFromArray:@[r0,r1,self.out]];
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:vItems];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=9; v.translatesAutoresizingMaskIntoConstraints=NO;
@@ -1696,6 +1728,43 @@ static void startKeepAlive(void){
 - (void)sleepStop:(double)sec{ double e=0; while (e<sec && !gFarmStop){ [NSThread sleepForTimeInterval:1.0]; e+=1.0; } }
 - (void)doClose{ gFarmStop=YES; gActToken=gToken; gActLabel=@"Acc chính"; [self dismissViewControllerAnimated:YES completion:nil]; }
 - (void)tokChanged{ setTdttToken([self trim:self.tokF.text]); }   // persist moi keystroke (NSUserDefaults)
+// Editor tu khoa casino: sua thu cong (them/xoa dong) ngay trong app, luu may, khong can build lai tipa.
+- (void)doEditCasino{
+    [self.view endEditing:YES];
+    UIViewController *vc=[UIViewController new]; vc.view.backgroundColor=[UIColor colorWithWhite:0.12 alpha:1];
+    UILabel *hdr=[UILabel new]; hdr.text=@"🎰 Từ khoá casino — mỗi dòng 1 từ";
+    hdr.font=[UIFont systemFontOfSize:16 weight:UIFontWeightBold]; hdr.textColor=[UIColor whiteColor];
+    UILabel *hint=[UILabel new]; hint.numberOfLines=0;
+    hint.text=@"Thêm dòng = thêm từ · xoá dòng = bỏ từ. Gõ tự nhiên (có dấu/khoảng trắng đều khớp). Để trống = về mặc định. (Telegram t.me/ luôn tự chặn)";
+    hint.font=[UIFont systemFontOfSize:12]; hint.textColor=[UIColor colorWithWhite:0.82 alpha:1];
+    self.casinoTV=[UITextView new]; self.casinoTV.text=casinoKWText();
+    self.casinoTV.font=[UIFont monospacedSystemFontOfSize:14 weight:UIFontWeightRegular];
+    self.casinoTV.backgroundColor=[UIColor colorWithWhite:0.06 alpha:1]; self.casinoTV.textColor=[UIColor whiteColor];
+    self.casinoTV.autocapitalizationType=UITextAutocapitalizationTypeNone; self.casinoTV.autocorrectionType=UITextAutocorrectionTypeNo;
+    self.casinoTV.layer.cornerRadius=10; self.casinoTV.keyboardDismissMode=UIScrollViewKeyboardDismissModeInteractive;
+    UIColor *green=[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1], *gray=[UIColor colorWithWhite:0.45 alpha:1];
+    UIStackView *btns=[self row:@[ [self b:@"💾 Lưu" sel:@selector(doSaveCasino) color:green],
+                                   [self b:@"↺ Mặc định" sel:@selector(doResetCasino) color:gray],
+                                   [self b:@"✕ Đóng" sel:@selector(doCloseCasino) color:gray] ]];
+    for (UIView *u in @[hdr,hint,self.casinoTV,btns]) u.translatesAutoresizingMaskIntoConstraints=NO;
+    [vc.view addSubview:hdr]; [vc.view addSubview:hint]; [vc.view addSubview:self.casinoTV]; [vc.view addSubview:btns];
+    UILayoutGuide *g=vc.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [hdr.topAnchor constraintEqualToAnchor:g.topAnchor constant:14],
+        [hdr.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:16], [hdr.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-16],
+        [hint.topAnchor constraintEqualToAnchor:hdr.bottomAnchor constant:6],
+        [hint.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:16], [hint.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-16],
+        [self.casinoTV.topAnchor constraintEqualToAnchor:hint.bottomAnchor constant:10],
+        [self.casinoTV.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:12], [self.casinoTV.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-12],
+        [btns.topAnchor constraintEqualToAnchor:self.casinoTV.bottomAnchor constant:10],
+        [btns.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:12], [btns.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-12],
+        [btns.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-12], [btns.heightAnchor constraintEqualToConstant:44] ]];
+    vc.modalPresentationStyle=UIModalPresentationFormSheet;
+    [self presentViewController:vc animated:YES completion:nil];
+}
+- (void)doSaveCasino{ setCasinoKW(self.casinoTV.text); (void)casinoNormKW(); [self toast:@"✅ Đã lưu từ khoá casino"]; [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)doResetCasino{ self.casinoTV.text=casinoDefaultText(); [self toast:@"↺ Nạp danh sách mặc định (bấm Lưu để áp dụng)"]; }
+- (void)doCloseCasino{ [self dismissViewControllerAnimated:YES completion:nil]; }
 
 // ----- chon page (dung ACC token liet ke /me/accounts, giong PageVC) -----
 - (void)doPickPage{

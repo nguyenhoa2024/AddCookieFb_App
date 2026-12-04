@@ -285,18 +285,6 @@ static NSString *firstGroup(NSString *s, NSString *pat){
     if (m && m.numberOfRanges>1){ NSRange r=[m rangeAtIndex:1]; if (r.location!=NSNotFound) return [s substringWithRange:r]; }
     return nil;
 }
-// Share = POST me/feed link= , roi GET status_type cua post vua tao de biet FB co dinh kem RESHARE that
-// (status_type=shared_story) hay chi la post thuong (FB khong scrape duoc link -> chi con caption).
-static NSString *shareAndCheck(NSString *link, NSString *msg){
-    NSMutableDictionary *pr=[@{@"link":link} mutableCopy]; if (msg.length) pr[@"message"]=msg;
-    NSInteger c1=0; NSString *r1=fbCall(@"POST",@"me/feed",pr,&c1);
-    NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9_]+)\"");
-    if (!pid.length) return [NSString stringWithFormat:@"[HTTP %ld] ❌ không tạo được post\n%@",(long)c1,r1];
-    NSInteger c2=0; NSString *r2=fbCall(@"GET",[pid stringByAppendingString:@"?fields=type,status_type,permalink_url"],nil,&c2);
-    BOOL shared=([r2 rangeOfString:@"shared_story"].location!=NSNotFound);
-    return [NSString stringWithFormat:@"[HTTP %ld] post=%@\n%@\n\n🔎 kiểm tra: %@\n=> %@",(long)c1,pid,r1,r2,
-        shared?@"✅ RESHARE THẬT (status_type=shared_story)":@"⚠️ chỉ POST THƯỜNG — FB không đính kèm bài share (giới hạn Graph API, KHÔNG phải lỗi app)"];
-}
 // Resolve input bat ky -> GROUP ID so. Nhan: id so / link web / link phone (m.facebook) / /share/g/ / vanity / fb://group.
 // link phone va web tra CUNG trang (~5KB) chua fb://group/?id=<so> (test LIVE 2026-12-03 ca 6 dang).
 static NSString *resolveGroupId(NSString *x){
@@ -385,6 +373,28 @@ static NSString *canonicalId(NSString *oid){
     if ([oid rangeOfString:@"^[0-9]+$" options:NSRegularExpressionSearch].location==NSNotFound) return oid;
     NSString *b=fbCall(@"GET",[oid stringByAppendingString:@"?fields=id"],nil,NULL);
     return firstGroup(b,@"\"id\"\\s*:\\s*\"([0-9]+_[0-9]+)\"")?:oid;
+}
+// Link /share/* la REDIRECT rut gon -> FB kho scrape khi me/feed link= -> post rong. Doi ve permalink_url THAT.
+static NSString *canonShareLink(NSString *link){
+    if ([link rangeOfString:@"/share/"].location==NSNotFound) return link;   // da la link thuong
+    NSString *oid=canonicalId(resolveObject(link)); if (!oid.length) return link;
+    NSInteger c=0; NSString *r=fbCall(@"GET",[oid stringByAppendingString:@"?fields=permalink_url"],nil,&c);
+    NSString *pl=firstGroup(r,@"\"permalink_url\"\\s*:\\s*\"([^\"]+)\"");
+    return pl.length?[pl stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"]:link;
+}
+// Share = POST me/feed link= , roi GET status_type cua post vua tao de biet FB co dinh kem RESHARE that
+// (status_type=shared_story) hay chi la post thuong (FB khong scrape duoc link -> chi con caption/rong).
+static NSString *shareAndCheck(NSString *link, NSString *msg){
+    NSString *clean=canonShareLink(link);
+    NSMutableDictionary *pr=[@{@"link":clean} mutableCopy]; if (msg.length) pr[@"message"]=msg;
+    NSInteger c1=0; NSString *r1=fbCall(@"POST",@"me/feed",pr,&c1);
+    NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9_]+)\"");
+    NSString *lnkNote=[clean isEqualToString:link]?@"":[NSString stringWithFormat:@"link→ %@\n",clean];
+    if (!pid.length) return [NSString stringWithFormat:@"%@[HTTP %ld] ❌ không tạo được post\n%@",lnkNote,(long)c1,r1];
+    NSInteger c2=0; NSString *r2=fbCall(@"GET",[pid stringByAppendingString:@"?fields=type,status_type,permalink_url"],nil,&c2);
+    BOOL shared=([r2 rangeOfString:@"shared_story"].location!=NSNotFound);
+    return [NSString stringWithFormat:@"%@[HTTP %ld] post=%@\n%@\n\n🔎 kiểm tra: %@\n=> %@",lnkNote,(long)c1,pid,r1,r2,
+        shared?@"✅ RESHARE THẬT (status_type=shared_story)":@"⚠️ chỉ POST THƯỜNG/RỖNG — FB không đính kèm bài share (giới hạn Graph API, KHÔNG phải lỗi app)"];
 }
 
 // Tai anh tu URL bang CHINH app (device-side) -> NSData. Chay ca URL LAN 192.168.* (device trong mang LAN)

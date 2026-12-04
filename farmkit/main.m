@@ -661,6 +661,8 @@ static void startKeepAlive(void){
 @property(strong) NSArray *typeDefs;                             // @[@[nhan, field],...] loai tuong tac
 @property(strong) NSMutableSet *farmTypes;                       // field dang chon -> get-jobs chi lay cac loai nay
 @property(strong) NSMutableArray *typeBtns;                      // nut chip de doi mau khi toggle
+@property(strong) UIButton *cmtBtn;                              // nut chon quoc gia CMT
+@property(copy)   NSString *cmtCountry;                          // vn|all|thailand|us -> suffix field commentfb
 @end
 @implementation VC
 - (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
@@ -1411,12 +1413,38 @@ static void startKeepAlive(void){
     NSString *f=self.typeDefs[b.tag][1]; BOOL on=[self.farmTypes containsObject:f];
     if (on) [self.farmTypes removeObject:f]; else [self.farmTypes addObject:f];
     b.backgroundColor=on?[UIColor colorWithWhite:0.45 alpha:1]:[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1];
-    if (!on && [f isEqualToString:@"commentfb_all"]) [self toast:@"⚠️ CMT: page KHÔNG comment bài người khác (403) — sẽ fail"];
-    if (!on && [f isEqualToString:@"care_all"])       [self toast:@"⚠️ Care: REST #200 (cần GUI/doc_id) — sẽ fail"];
+    if (!on && [f isEqualToString:@"commentfb"]) [self toast:[NSString stringWithFormat:@"⚠️ CMT (page thường 403) · nước: %@",[self cmtName:self.cmtCountry]]];
+    if (!on && [f isEqualToString:@"care_all"])  [self toast:@"⚠️ Care: REST #200 (cần GUI/doc_id) — sẽ fail"];
+}
+// vn = de tron (commentfb), con lai them suffix _all/_thailand/_us
+- (NSString *)cmtName:(NSString *)c{
+    if ([c isEqualToString:@"vn"]) return @"🇻🇳 VN";
+    if ([c isEqualToString:@"thailand"]) return @"🇹🇭 Thái";
+    if ([c isEqualToString:@"us"]) return @"🇺🇸 Mỹ";
+    return @"🌍 Tất cả";
+}
+- (NSString *)cmtFieldFor:(NSString *)c{ return [c isEqualToString:@"vn"]?@"commentfb":[@"commentfb_" stringByAppendingString:(c?:@"all")]; }
+- (void)doCmtCountry{
+    [self.view endEditing:YES];
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"CMT theo quốc gia page" message:@"Chọn nước/ngôn ngữ của comment để farm (khớp page)" preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSArray *o in @[@[@"🇻🇳 Việt Nam",@"vn"],@[@"🌍 Tất cả",@"all"],@[@"🇹🇭 Thái Lan",@"thailand"],@[@"🇺🇸 Mỹ",@"us"]]){
+        [ac addAction:[UIAlertAction actionWithTitle:o[0] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){
+            self.cmtCountry=o[1];
+            [self.cmtBtn setTitle:[NSString stringWithFormat:@"🌍 CMT nước: %@",[self cmtName:o[1]]] forState:0];
+            if (![self.farmTypes containsObject:@"commentfb"]) [self toast:@"ℹ️ Bấm chip CMT để bật farm comment"];
+        }]];
+    }
+    [ac addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    ac.popoverPresentationController.sourceView=self.cmtBtn; ac.popoverPresentationController.sourceRect=self.cmtBtn.bounds;
+    [self presentViewController:ac animated:YES completion:nil];
 }
 - (NSString *)currentFields{
     NSMutableArray *a=[NSMutableArray array];
-    for (NSArray *d in self.typeDefs) if ([self.farmTypes containsObject:d[1]]) [a addObject:d[1]];
+    for (NSArray *d in self.typeDefs){
+        NSString *f=d[1]; if (![self.farmTypes containsObject:f]) continue;
+        if ([f isEqualToString:@"commentfb"]) f=[self cmtFieldFor:self.cmtCountry];   // CMT -> field theo quoc gia
+        [a addObject:f];
+    }
     return a.count?[a componentsJoinedByString:@","]:TDTT_FIELDS;   // khong chon gi -> dung bo mac dinh
 }
 
@@ -1471,7 +1499,7 @@ static void startKeepAlive(void){
                                  [self b:@"⏹ Dừng" sel:@selector(doStop) color:red] ]];
 
     // Chon loai tuong tac farm: chip bam chon -> chi get + xoay cac loai duoc tich.
-    self.typeDefs=@[ @[@"CMT",@"commentfb_all"], @[@"👍 Like",@"like_all"], @[@"❤️ Love",@"love_all"],
+    self.typeDefs=@[ @[@"CMT",@"commentfb"], @[@"👍 Like",@"like_all"], @[@"❤️ Love",@"love_all"],
                      @[@"🤗 Care",@"care_all"], @[@"😆 Haha",@"haha_all"], @[@"😮 Wow",@"wow_all"],
                      @[@"😢 Sad",@"sad_all"], @[@"😡 Angry",@"angry_all"], @[@"➕ Follow",@"follow_all"] ];
     self.farmTypes=[NSMutableSet setWithArray:@[@"like_all",@"love_all",@"haha_all",@"wow_all",@"sad_all",@"angry_all",@"follow_all"]];  // mac dinh = loai chay duoc (bo CMT 403 + Care #200)
@@ -1487,6 +1515,8 @@ static void startKeepAlive(void){
         if (cur.count==3){ [typeRows addObject:[self row:cur]]; cur=[NSMutableArray array]; }
     }
     if (cur.count) [typeRows addObject:[self row:cur]];
+    self.cmtCountry=@"all";   // mac dinh lay CMT tat ca nuoc; bam nut doi theo quoc gia page
+    self.cmtBtn=[self b:[NSString stringWithFormat:@"🌍 CMT nước: %@",[self cmtName:self.cmtCountry]] sel:@selector(doCmtCountry) color:gray];
 
     self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
     self.out.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
@@ -1496,6 +1526,7 @@ static void startKeepAlive(void){
 
     NSMutableArray *vItems=[@[head,card,self.tokF,self.uidF,self.countF,drow,tHdr] mutableCopy];
     [vItems addObjectsFromArray:typeRows];
+    [vItems addObject:self.cmtBtn];
     [vItems addObjectsFromArray:@[r0,r1,self.out]];
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:vItems];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=9; v.translatesAutoresizingMaskIntoConstraints=NO;

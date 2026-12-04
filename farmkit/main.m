@@ -440,8 +440,13 @@ static NSString *fbUploadPhotoData(NSData *img, BOOL published, NSInteger *statu
 #define TDTT_VER    @"public_ver_1"
 #define TDTT_FIELDS @"commentfb_all,like_all,love_all,care_all,haha_all,wow_all,sad_all,angry_all,follow_all"
 
-static NSString *tdttToken(void){ return [[NSUserDefaults standardUserDefaults] stringForKey:@"tdtt_token"]?:@""; }
 static void setTdttToken(NSString *t){ [[NSUserDefaults standardUserDefaults] setObject:(t?:@"") forKey:@"tdtt_token"]; }
+// Tra token da chuan hoa: tu them "Bearer " neu user dan thieu (thieu prefix = TDTT tra code=UNAUTHORIZED du HTTP 200).
+static NSString *tdttToken(void){
+    NSString *t=[[[NSUserDefaults standardUserDefaults] stringForKey:@"tdtt_token"]?:@"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (t.length && ![t.lowercaseString hasPrefix:@"bearer "]) t=[@"Bearer " stringByAppendingString:t];
+    return t;
+}
 
 // POST/GET JSON toi TDTT. auth = header Authorization (vd "Bearer xxx|yyy"). Tra NSDictionary parse (nil loi). *codeOut=HTTP.
 static NSDictionary *tdttCall(NSString *method, NSString *path, NSDictionary *bodyObj, NSString *auth, NSInteger *codeOut){

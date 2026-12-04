@@ -652,6 +652,8 @@ static void startKeepAlive(void){
 @property(strong) NSArray *pages;                                // {id,name,access_token,category}
 @property(copy)   NSString *selId, *selName, *selTok;            // page dang chon
 @property(assign) NSInteger logN;                                // dem dong log -> tu clear moi 50 dong
+@property(strong) UIButton *unitBtn;                             // toggle don vi delay
+@property(assign) BOOL delayMin;                                 // NO=giay (mac dinh), YES=phut
 @end
 @implementation VC
 - (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
@@ -1390,6 +1392,7 @@ static void startKeepAlive(void){
 - (BOOL)textFieldShouldReturn:(UITextField *)tf{ [tf resignFirstResponder]; return YES; }
 - (NSString *)trim:(NSString *)s{ return [(s?:@"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]; }
 - (void)dismissKb{ [self.view endEditing:YES]; }
+- (void)toggleUnit{ self.delayMin=!self.delayMin; [self.unitBtn setTitle:(self.delayMin?@"Phút ⇄":@"Giây ⇄") forState:0]; [self toast:self.delayMin?@"Delay tính theo PHÚT":@"Delay tính theo GIÂY"]; }
 
 - (void)viewDidLoad{
     [super viewDidLoad];
@@ -1429,7 +1432,11 @@ static void startKeepAlive(void){
     [self.tokF addTarget:self action:@selector(tokChanged) forControlEvents:UIControlEventEditingChanged];  // tu luu NGAY khi go -> dong app mo lai khong hoi
     self.uidF=[self f:@"🆔 UID / link profile page farm (tuỳ chọn — Cấu hình UID tự lấy page trên máy)"];
     self.countF=[self f:@"🔁 Số lần farm (0 = chạy đến khi Dừng)"]; self.countF.keyboardType=UIKeyboardTypeNumberPad;
-    self.delayF=[self f:@"⏱ Delay sau mỗi lượt get-job thành công (phút)"]; self.delayF.keyboardType=UIKeyboardTypeDecimalPad;
+    self.delayF=[self f:@"⏱ Delay sau mỗi lượt get-job"]; self.delayF.keyboardType=UIKeyboardTypeDecimalPad;
+    self.unitBtn=[self b:@"Giây ⇄" sel:@selector(toggleUnit) color:gray];
+    [self.unitBtn.widthAnchor constraintEqualToConstant:94].active=YES;
+    UIStackView *drow=[[UIStackView alloc] initWithArrangedSubviews:@[self.delayF, self.unitBtn]];
+    drow.axis=UILayoutConstraintAxisHorizontal; drow.spacing=6; drow.alignment=UIStackViewAlignmentCenter;
 
     UIStackView *r0=[self row:@[ [self b:@"📄 Chọn Page farm" sel:@selector(doPickPage) color:purple] ]];
     UIStackView *r1=[self row:@[ [self b:@"⚙️ Cấu hình UID" sel:@selector(doConfig) color:green],
@@ -1442,7 +1449,7 @@ static void startKeepAlive(void){
     self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
     [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:230].active=YES;
 
-    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.tokF,self.uidF,self.countF,self.delayF,r0,r1,self.out]];
+    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.tokF,self.uidF,self.countF,drow,r0,r1,self.out]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=9; v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
     sc.backgroundColor=[UIColor clearColor]; sc.keyboardDismissMode=UIScrollViewKeyboardDismissModeInteractive; sc.alwaysBounceVertical=YES;
@@ -1619,10 +1626,12 @@ static void startKeepAlive(void){
     if (!raw.length){ [self toast:@"❌ Nhập UID/link page farm"]; return; }
     if (gFarmRunning){ [self toast:@"⚠️ Farm đang chạy"]; return; }
     NSInteger cnt=self.countF.text.integerValue;            // <=0 = chay den khi Dung
-    double dmin=self.delayF.text.doubleValue; if (dmin<0) dmin=0;
+    double dval=self.delayF.text.doubleValue; if (dval<0) dval=0;
+    NSString *uStr=self.delayMin?@"phút":@"giây";
+    double delaySecs=self.delayMin?dval*60.0:dval;          // nhap giay (mac dinh) hoac phut (toggle)
     NSString *tok=self.selTok, *name=self.selName, *auth=tdttToken();
     [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:(UNAuthorizationOptionAlert|UNAuthorizationOptionSound) completionHandler:^(BOOL g, NSError *e){}];
-    self.out.text=[NSString stringWithFormat:@"🚜 FARM: %@ · lượt %@ · delay %g'", name, cnt>0?@(cnt).stringValue:@"∞", dmin];
+    self.out.text=[NSString stringWithFormat:@"🚜 FARM: %@ · lượt %@ · delay %g %@", name, cnt>0?@(cnt).stringValue:@"∞", dval, uStr];
     self.logN=0;
     [self showStatus];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
@@ -1630,7 +1639,7 @@ static void startKeepAlive(void){
         if ([raw rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound){ NSString *r=resolveObject(raw); if (r.length) uid=r; }
         gFarmStop=NO; gFarmRunning=YES;
         dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
-        NSInteger total=cnt>0?cnt:-1; double delaySec=dmin*60.0;
+        NSInteger total=cnt>0?cnt:-1; double delaySec=delaySecs;
         NSInteger rounds=0, done=0;
         while (!gFarmStop && (total<0 || rounds<total)){
             gActToken=tok;
@@ -1644,7 +1653,7 @@ static void startKeepAlive(void){
             for (NSDictionary *job in jobs){ if (gFarmStop) break; if (![job isKindOfClass:[NSDictionary class]]) continue;
                 [self logln:[self runJob:job uid:uid tok:tok auth:auth]]; done++;
                 [self sleepStop:2.5+((double)arc4random_uniform(3500))/1000.0]; }
-            if (!gFarmStop && (total<0 || rounds<total) && delaySec>0){ [self logln:[NSString stringWithFormat:@"⏸ nghỉ %g'",dmin]]; [self sleepStop:delaySec]; }
+            if (!gFarmStop && (total<0 || rounds<total) && delaySec>0){ [self logln:[NSString stringWithFormat:@"⏸ nghỉ %g %@",dval,uStr]]; [self sleepStop:delaySec]; }
         }
         gFarmRunning=NO;
         dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });

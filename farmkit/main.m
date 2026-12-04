@@ -1666,6 +1666,7 @@ static void startKeepAlive(void){
 - (void)notifyDone:(NSString *)msg{
     UNMutableNotificationContent *c=[UNMutableNotificationContent new];
     c.title=@"🚜 Farm Job"; c.body=msg; c.sound=[UNNotificationSound defaultSound];
+    if (@available(iOS 15.0, *)) c.interruptionLevel=UNNotificationInterruptionLevelTimeSensitive;   // noi len nhu pin yeu, xuyen Focus, ca khi dang dung app khac
     UNNotificationRequest *rq=[UNNotificationRequest requestWithIdentifier:[NSString stringWithFormat:@"farmdone-%.0f",[NSDate date].timeIntervalSince1970] content:c trigger:nil];
     [[UNUserNotificationCenter currentNotificationCenter] addNotificationRequest:rq withCompletionHandler:nil];
     dispatch_async(dispatch_get_main_queue(), ^{

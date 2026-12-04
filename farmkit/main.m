@@ -374,28 +374,59 @@ static NSString *canonicalId(NSString *oid){
     NSString *b=fbCall(@"GET",[oid stringByAppendingString:@"?fields=id"],nil,NULL);
     return firstGroup(b,@"\"id\"\\s*:\\s*\"([0-9]+_[0-9]+)\"")?:oid;
 }
-// Link /share/* la REDIRECT rut gon -> FB kho scrape khi me/feed link= -> post rong.
-// Doi ve URL SACH facebook.com/<owner>/posts/<post> (story.php bi FB tu choi code 100).
-static NSString *canonShareLink(NSString *link){
-    if ([link rangeOfString:@"/share/"].location==NSNotFound) return link;   // da la link thuong
-    NSString *oid=canonicalId(resolveObject(link)); if (!oid.length) return link;
-    NSArray *p=[oid componentsSeparatedByString:@"_"];
-    if (p.count==2) return [NSString stringWithFormat:@"https://www.facebook.com/%@/posts/%@",p[0],p[1]];
-    return link;
+// Link SACH de FB scrape tot nhat = facebook.com/<owner>/posts/<post>. Phone/share/fb.watch/m.* la redirect
+// rut gon FB kho scrape -> post RONG. Resolve ve {owner}_{post} roi build /posts/ (va /permalink.php de retry).
+static NSString *normFbDomain(NSString *s){
+    if (!s.length) return s;
+    for (NSString *m in @[@"m.facebook.com",@"web.facebook.com",@"mbasic.facebook.com",@"l.facebook.com"])
+        s=[s stringByReplacingOccurrencesOfString:[@"://" stringByAppendingString:m] withString:@"://www.facebook.com"];
+    return s;
 }
-// Share = POST me/feed link= , roi GET status_type cua post vua tao de biet FB co dinh kem RESHARE that
-// (status_type=shared_story) hay chi la post thuong (FB khong scrape duoc link -> chi con caption/rong).
+static NSArray *sharePair(NSString *link){                 // -> @[owner,post] neu resolve ra composite, else nil
+    NSArray *p=[canonicalId(resolveObject(link)) componentsSeparatedByString:@"_"];
+    return (p.count==2 && [p[0] length] && [p[1] length]) ? p : nil;
+}
+static NSString *postsLink(NSArray *p){ return [NSString stringWithFormat:@"https://www.facebook.com/%@/posts/%@",p[0],p[1]]; }
+static NSString *permalinkLink(NSArray *p){ return [NSString stringWithFormat:@"https://www.facebook.com/permalink.php?story_fbid=%@&id=%@",p[1],p[0]]; }
+static NSString *canonShareLink(NSString *link){ NSArray *p=sharePair(link); return p?postsLink(p):normFbDomain(link); }
+
+// Doc bai VUA tao: co attachments (link card) / shared_story = SHARE DUOC (co link); khong co = RONG (acc/link bi chan).
+static BOOL postHasLink(NSString *pid, NSString **detailOut){
+    NSInteger c=0;
+    NSString *r=fbCall(@"GET",[NSString stringWithFormat:@"v19.0/%@?fields=type,status_type,attachments%%7Bmedia_type,title,unshimmed_url%%7D",pid],nil,&c);
+    if (detailOut) *detailOut=[NSString stringWithFormat:@"[HTTP %ld] %@",(long)c,r?:@""];
+    BOOL att=([r rangeOfString:@"\"attachments\"\\s*:\\s*\\{\\s*\"data\"\\s*:\\s*\\[\\s*\\{" options:NSRegularExpressionSearch].location!=NSNotFound);
+    return att || ([r rangeOfString:@"shared_story"].location!=NSNotFound);
+}
+static NSString *postFeedLink(NSString *link, NSString *msg, NSString **pidOut){
+    NSMutableDictionary *pr=[@{@"link":link} mutableCopy]; if (msg.length) pr[@"message"]=msg;
+    NSInteger c=0; NSString *r=fbCall(@"POST",@"me/feed",pr,&c);
+    if (pidOut) *pidOut=firstGroup(r,@"\"id\"\\s*:\\s*\"([0-9_]+)\"");
+    return [NSString stringWithFormat:@"[HTTP %ld] %@",(long)c,r?:@""];
+}
+static void deletePost(NSString *pid){ if (pid.length){ NSInteger c=0; fbCall(@"DELETE",pid,nil,&c); } }
+
+// Share + tu check CO LINK/RONG. Rong -> xoa post rong, retry dang /permalink.php 1 lan; van rong = acc/link BI CHAN.
 static NSString *shareAndCheck(NSString *link, NSString *msg){
-    NSString *clean=canonShareLink(link);
-    NSMutableDictionary *pr=[@{@"link":clean} mutableCopy]; if (msg.length) pr[@"message"]=msg;
-    NSInteger c1=0; NSString *r1=fbCall(@"POST",@"me/feed",pr,&c1);
-    NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9_]+)\"");
-    NSString *lnkNote=[clean isEqualToString:link]?@"":[NSString stringWithFormat:@"link→ %@\n",clean];
-    if (!pid.length) return [NSString stringWithFormat:@"%@[HTTP %ld] ❌ không tạo được post\n%@",lnkNote,(long)c1,r1];
-    NSInteger c2=0; NSString *r2=fbCall(@"GET",[pid stringByAppendingString:@"?fields=type,status_type,permalink_url"],nil,&c2);
-    BOOL shared=([r2 rangeOfString:@"shared_story"].location!=NSNotFound);
-    return [NSString stringWithFormat:@"%@[HTTP %ld] post=%@\n%@\n\n🔎 kiểm tra: %@\n=> %@",lnkNote,(long)c1,pid,r1,r2,
-        shared?@"✅ RESHARE THẬT (status_type=shared_story)":@"⚠️ chỉ POST THƯỜNG/RỖNG — FB không đính kèm bài share (giới hạn Graph API, KHÔNG phải lỗi app)"];
+    NSArray *pair=sharePair(link);
+    NSString *clean=pair?postsLink(pair):normFbDomain(link);
+    NSString *note=[clean isEqualToString:link]?@"":[NSString stringWithFormat:@"link→ %@\n",clean];
+    NSString *pid=nil, *post1=postFeedLink(clean,msg,&pid);
+    if (!pid.length) return [NSString stringWithFormat:@"%@%@\n❌ không tạo được post",note,post1];
+    NSString *det1=nil;
+    if (postHasLink(pid,&det1))
+        return [NSString stringWithFormat:@"%@✅ SHARE OK — có link preview  post=%@\n%@\n%@",note,pid,post1,det1];
+    NSString *alt=pair?permalinkLink(pair):nil;                       // rong -> thu permalink 1 lan
+    if (alt.length && ![alt isEqualToString:clean]){
+        deletePost(pid);
+        NSString *pid2=nil, *post2=postFeedLink(alt,msg,&pid2), *det2=nil;
+        if (pid2.length && postHasLink(pid2,&det2))
+            return [NSString stringWithFormat:@"%@✅ SHARE OK (permalink)  post=%@\nalt→ %@\n%@\n%@",note,pid2,alt,post2,det2];
+        deletePost(pid2);
+        return [NSString stringWithFormat:@"%@❌ RỖNG — acc/link BỊ CHẶN (đã thử /posts + permalink, đã xoá post rỗng)\n%@",note,det1];
+    }
+    deletePost(pid);
+    return [NSString stringWithFormat:@"%@❌ RỖNG — acc/link BỊ CHẶN (FB không scrape được, đã xoá post rỗng)\n%@",note,det1];
 }
 
 // Tai anh tu URL bang CHINH app (device-side) -> NSData. Chay ca URL LAN 192.168.* (device trong mang LAN)

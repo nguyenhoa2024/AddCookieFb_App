@@ -1401,8 +1401,8 @@ static void startKeepAlive(void){
 
     self.tokF=[self f:@"🔑 TDTT API token  (Bearer xxx|yyy) — lưu máy, KHÔNG lên git"];
     self.tokF.text=tdttToken();
-    self.tokF.secureTextEntry=YES;
-    self.uidF=[self f:@"🆔 UID / link profile page farm"];
+    [self.tokF addTarget:self action:@selector(tokChanged) forControlEvents:UIControlEventEditingChanged];  // tu luu NGAY khi go -> dong app mo lai khong hoi
+    self.uidF=[self f:@"🆔 UID / link profile page farm (tuỳ chọn — Cấu hình UID tự lấy page trên máy)"];
     self.countF=[self f:@"🔁 Số lần farm (0 = chạy đến khi Dừng)"]; self.countF.keyboardType=UIKeyboardTypeNumberPad;
     self.delayF=[self f:@"⏱ Delay sau mỗi lượt get-job thành công (phút)"]; self.delayF.keyboardType=UIKeyboardTypeDecimalPad;
 
@@ -1434,7 +1434,7 @@ static void startKeepAlive(void){
         [v.trailingAnchor constraintEqualToAnchor:cg.trailingAnchor constant:-10],
         [v.widthAnchor constraintEqualToAnchor:fg.widthAnchor constant:-20] ]];
     [self showStatus];
-    self.out.text=@"1) Dán TDTT token (lưu máy).  2) '📄 Chọn Page farm'.\n3) '⚙️ Cấu hình UID' (lần đầu / qua 24h).  4) '▶️ Chạy Job'.\nFarm dùng PAGE TOKEN — comment/like/react/follow/share như Page.";
+    self.out.text=@"1) Dán TDTT token — TỰ LƯU ngay khi gõ (mở lại không hỏi).\n2) '⚙️ Cấu hình UID' — tự lấy MỌI page trên máy + đăng ký (lần đầu / qua 24h).\n3) '📄 Chọn Page farm' → '▶️ Chạy Job'.  Farm dùng PAGE TOKEN.";
 }
 - (void)toast:(NSString *)m{
     UILabel *l=[UILabel new]; l.text=m; l.textColor=[UIColor whiteColor]; l.numberOfLines=0;
@@ -1466,6 +1466,7 @@ static void startKeepAlive(void){
 }
 - (void)sleepStop:(double)sec{ double e=0; while (e<sec && !gFarmStop){ [NSThread sleepForTimeInterval:1.0]; e+=1.0; } }
 - (void)doClose{ gFarmStop=YES; gActToken=gToken; gActLabel=@"Acc chính"; [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)tokChanged{ setTdttToken([self trim:self.tokF.text]); }   // persist moi keystroke (NSUserDefaults)
 
 // ----- chon page (dung ACC token liet ke /me/accounts, giong PageVC) -----
 - (void)doPickPage{
@@ -1512,22 +1513,39 @@ static void startKeepAlive(void){
     return YES;
 }
 
-// ----- Cau hinh UID (config-uid) -----
+// ----- Cau hinh UID: TU lay tat ca page tren may (/me/accounts) roi config-uid tung cai (+ uid nhap tay neu co) -----
 - (void)doConfig{
     [self.view endEditing:YES];
     if (![self saveTokOrWarn]) return;
-    NSString *raw=[self trim:self.uidF.text];
-    if (!raw.length){ [self toast:@"❌ Nhập UID/link page"]; return; }
     NSString *auth=tdttToken();
-    self.out.text=[NSString stringWithFormat:@"… config-uid  uid=%@", raw];
+    NSString *manual=[self trim:self.uidF.text];
+    self.out.text=@"… Lấy danh sách Page trên máy (/me/accounts) rồi cấu hình UID…";
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
-        NSString *uid=raw;
-        if ([raw rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound){ NSString *r=resolveObject(raw); if (r.length) uid=r; }
-        NSInteger c=0; NSDictionary *resp=tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":uid,@"platform":@"facebook"},auth,&c);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self.out.text=[NSString stringWithFormat:@"⚙️ CẤU HÌNH UID\nuid = %@\n[HTTP %ld]  success=%@\n%@",
-                uid,(long)c, farmStr(resp[@"success"]), farmStr(resp[@"message"])];
-        });
+        gActToken=gToken;                                       // liet ke page = acc token
+        NSInteger c0=0; NSString *res=fbCall(@"GET",@"me/accounts?fields=id,name,access_token,category",nil,&c0);
+        NSMutableArray *ps=[NSMutableArray array];
+        id o=[NSJSONSerialization JSONObjectWithData:([res dataUsingEncoding:NSUTF8StringEncoding]?:[NSData data]) options:0 error:nil];
+        id data=[o isKindOfClass:[NSDictionary class]]?o[@"data"]:nil;
+        if ([data isKindOfClass:[NSArray class]]) for (id p in data){ if ([p isKindOfClass:[NSDictionary class]] && p[@"access_token"]) [ps addObject:p]; }
+        dispatch_async(dispatch_get_main_queue(), ^{ self.pages=ps; [self showStatus]; });   // nap cho picker Chon Page luon
+        // tap hop UID can config = TAT CA page tren may + uid nhap tay (resolve link) neu chua co
+        NSMutableArray *tg=[NSMutableArray array];
+        for (NSDictionary *p in ps){ NSString *pid=farmStr(p[@"id"]); if (pid.length) [tg addObject:@[pid, p[@"name"]?:@"?"]]; }
+        if (manual.length){
+            NSString *uid=manual;
+            if ([manual rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound){ NSString *r=resolveObject(manual); if (r.length) uid=r; }
+            BOOL dup=NO; for (NSArray *t in tg) if ([t[0] isEqualToString:uid]) dup=YES;
+            if (!dup) [tg addObject:@[uid,@"(nhập tay)"]];
+        }
+        if (tg.count==0){ [self logln:[NSString stringWithFormat:@"[HTTP %ld] ❌ Acc không quản trị page nào trên máy.\n%@",(long)c0,res]]; if (self.selTok.length) gActToken=self.selTok; return; }
+        [self logln:[NSString stringWithFormat:@"⚙️ CẤU HÌNH UID — %lu page trên máy:",(unsigned long)tg.count]];
+        for (NSArray *t in tg){
+            NSInteger c=0; NSDictionary *rp=tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":t[0],@"platform":@"facebook"},auth,&c);
+            [self logln:[NSString stringWithFormat:@"• %@ (%@) → [HTTP %ld] success=%@ %@", t[1], t[0], (long)c, farmStr(rp[@"success"]), farmStr(rp[@"message"])]];
+            [NSThread sleepForTimeInterval:0.6];
+        }
+        [self logln:@"✅ Xong cấu hình UID (các page trên máy đã đăng ký)."];
+        if (self.selTok.length) gActToken=self.selTok;          // tra lai page dang chon (neu co) cho farm
     });
 }
 

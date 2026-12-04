@@ -658,6 +658,9 @@ static void startKeepAlive(void){
 @property(assign) BOOL delayMin;                                 // NO=giay (mac dinh), YES=phut
 @property(strong) UIButton *rotBtn;                              // toggle xoay vong page
 @property(assign) BOOL rotatePages;                              // YES=xoay het page tren may sau moi luot
+@property(strong) NSArray *typeDefs;                             // @[@[nhan, field],...] loai tuong tac
+@property(strong) NSMutableSet *farmTypes;                       // field dang chon -> get-jobs chi lay cac loai nay
+@property(strong) NSMutableArray *typeBtns;                      // nut chip de doi mau khi toggle
 @end
 @implementation VC
 - (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
@@ -1403,6 +1406,19 @@ static void startKeepAlive(void){
     self.rotBtn.backgroundColor=self.rotatePages?[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1]:[UIColor colorWithWhite:0.45 alpha:1];
     [self toast:self.rotatePages?@"Xoay vòng TẤT CẢ page trên máy (theo admin id) sau mỗi lượt":@"Tắt xoay — chỉ farm page đang chọn"];
 }
+- (void)toggleType:(UIButton *)b{
+    if (b.tag<0 || b.tag>=(NSInteger)self.typeDefs.count) return;
+    NSString *f=self.typeDefs[b.tag][1]; BOOL on=[self.farmTypes containsObject:f];
+    if (on) [self.farmTypes removeObject:f]; else [self.farmTypes addObject:f];
+    b.backgroundColor=on?[UIColor colorWithWhite:0.45 alpha:1]:[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1];
+    if (!on && [f isEqualToString:@"commentfb_all"]) [self toast:@"⚠️ CMT: page KHÔNG comment bài người khác (403) — sẽ fail"];
+    if (!on && [f isEqualToString:@"care_all"])       [self toast:@"⚠️ Care: REST #200 (cần GUI/doc_id) — sẽ fail"];
+}
+- (NSString *)currentFields{
+    NSMutableArray *a=[NSMutableArray array];
+    for (NSArray *d in self.typeDefs) if ([self.farmTypes containsObject:d[1]]) [a addObject:d[1]];
+    return a.count?[a componentsJoinedByString:@","]:TDTT_FIELDS;   // khong chon gi -> dung bo mac dinh
+}
 
 - (void)viewDidLoad{
     [super viewDidLoad];
@@ -1454,13 +1470,34 @@ static void startKeepAlive(void){
                                  [self b:@"▶️ Chạy Job" sel:@selector(doRun) color:fbblue],
                                  [self b:@"⏹ Dừng" sel:@selector(doStop) color:red] ]];
 
+    // Chon loai tuong tac farm: chip bam chon -> chi get + xoay cac loai duoc tich.
+    self.typeDefs=@[ @[@"CMT",@"commentfb_all"], @[@"👍 Like",@"like_all"], @[@"❤️ Love",@"love_all"],
+                     @[@"🤗 Care",@"care_all"], @[@"😆 Haha",@"haha_all"], @[@"😮 Wow",@"wow_all"],
+                     @[@"😢 Sad",@"sad_all"], @[@"😡 Angry",@"angry_all"], @[@"➕ Follow",@"follow_all"] ];
+    self.farmTypes=[NSMutableSet setWithArray:@[@"like_all",@"love_all",@"haha_all",@"wow_all",@"sad_all",@"angry_all",@"follow_all"]];  // mac dinh = loai chay duoc (bo CMT 403 + Care #200)
+    self.typeBtns=[NSMutableArray array];
+    UILabel *tHdr=[UILabel new]; tHdr.text=@"Loại tương tác farm (bấm để chọn):";
+    tHdr.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; tHdr.textColor=[UIColor colorWithWhite:0.33 alpha:1];
+    NSMutableArray *typeRows=[NSMutableArray array]; NSMutableArray *cur=[NSMutableArray array];
+    for (NSInteger i=0;i<(NSInteger)self.typeDefs.count;i++){
+        NSArray *d=self.typeDefs[i]; BOOL on=[self.farmTypes containsObject:d[1]];
+        UIButton *tb=[self b:d[0] sel:@selector(toggleType:) color:(on?green:gray)];
+        tb.tag=i; tb.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+        [self.typeBtns addObject:tb]; [cur addObject:tb];
+        if (cur.count==3){ [typeRows addObject:[self row:cur]]; cur=[NSMutableArray array]; }
+    }
+    if (cur.count) [typeRows addObject:[self row:cur]];
+
     self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
     self.out.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
     self.out.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1]; self.out.textColor=[UIColor colorWithWhite:0.92 alpha:1];
     self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
     [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:230].active=YES;
 
-    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.tokF,self.uidF,self.countF,drow,r0,r1,self.out]];
+    NSMutableArray *vItems=[@[head,card,self.tokF,self.uidF,self.countF,drow,tHdr] mutableCopy];
+    [vItems addObjectsFromArray:typeRows];
+    [vItems addObjectsFromArray:@[r0,r1,self.out]];
+    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:vItems];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=9; v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
     sc.backgroundColor=[UIColor clearColor]; sc.keyboardDismissMode=UIScrollViewKeyboardDismissModeInteractive; sc.alwaysBounceVertical=YES;
@@ -1647,10 +1684,11 @@ static void startKeepAlive(void){
     NSString *uStr=self.delayMin?@"phút":@"giây";
     double delaySecs=self.delayMin?dval*60.0:dval;          // nhap giay (mac dinh) hoac phut (toggle)
     NSString *sTok=self.selTok, *sName=self.selName?:@"?", *auth=tdttToken();
+    NSString *fields=[self currentFields];
     [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:(UNAuthorizationOptionAlert|UNAuthorizationOptionSound) completionHandler:^(BOOL g, NSError *e){}];
-    self.out.text=[NSString stringWithFormat:@"🚜 FARM %@ · lượt %@ · delay %g %@",
+    self.out.text=[NSString stringWithFormat:@"🚜 FARM %@ · lượt %@ · delay %g %@ · %lu loại",
         rot?[NSString stringWithFormat:@"(xoay %lu page)",(unsigned long)pages.count]:[@": " stringByAppendingString:sName],
-        cnt>0?@(cnt).stringValue:@"∞", dval, uStr];
+        cnt>0?@(cnt).stringValue:@"∞", dval, uStr, (unsigned long)self.farmTypes.count];
     self.logN=0;
     [self showStatus];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
@@ -1666,7 +1704,7 @@ static void startKeepAlive(void){
             else { tok=sTok; name=sName; uid=sUid; }
             gActToken=tok;
             NSInteger gc=0;
-            NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":uid,@"fields":TDTT_FIELDS,@"platform":@"facebook"},auth,&gc);
+            NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":uid,@"fields":fields,@"platform":@"facebook"},auth,&gc);
             NSString *code=farmStr(resp[@"code"]); if (!code.length) code=@"?";
             id arrv=resp[@"data"]; NSArray *jobs=[arrv isKindOfClass:[NSArray class]]?arrv:nil;
             if (!jobs.count){

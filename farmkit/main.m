@@ -433,6 +433,88 @@ static NSString *fbUploadPhotoData(NSData *img, BOOL published, NSInteger *statu
 }
 
 // ============================================================================
+// PHAN 2.5: TDTT (Trao Doi Tuong Tac) API client + helper farm job (native, port tu FARM_TDTT_API.lua)
+// Token TDTT KHONG hardcode: user dan 1 lan o Farm page, luu NSUserDefaults (key tdtt_token).
+// ============================================================================
+#define TDTT_BASE   @"https://public.traodoituongtac.com"
+#define TDTT_VER    @"public_ver_1"
+#define TDTT_FIELDS @"commentfb_all,like_all,love_all,care_all,haha_all,wow_all,sad_all,angry_all,follow_all"
+
+static NSString *tdttToken(void){ return [[NSUserDefaults standardUserDefaults] stringForKey:@"tdtt_token"]?:@""; }
+static void setTdttToken(NSString *t){ [[NSUserDefaults standardUserDefaults] setObject:(t?:@"") forKey:@"tdtt_token"]; }
+
+// POST/GET JSON toi TDTT. auth = header Authorization (vd "Bearer xxx|yyy"). Tra NSDictionary parse (nil loi). *codeOut=HTTP.
+static NSDictionary *tdttCall(NSString *method, NSString *path, NSDictionary *bodyObj, NSString *auth, NSInteger *codeOut){
+    NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:[TDTT_BASE stringByAppendingString:path]]];
+    req.HTTPMethod=method; req.timeoutInterval=30;
+    [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    [req setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+    [req setValue:(auth?:@"")        forHTTPHeaderField:@"Authorization"];
+    [req setValue:TDTT_VER           forHTTPHeaderField:@"x-api-version"];
+    if (bodyObj){ req.HTTPBody=[NSJSONSerialization dataWithJSONObject:bodyObj options:0 error:nil]; }
+    dispatch_semaphore_t sem=dispatch_semaphore_create(0);
+    __block NSDictionary *out=nil; __block NSInteger code=0;
+    NSURLSessionDataTask *t=[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data,NSURLResponse *resp,NSError *err){
+        if ([resp isKindOfClass:[NSHTTPURLResponse class]]) code=((NSHTTPURLResponse*)resp).statusCode;
+        if (!err && data.length){ id o=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]; if ([o isKindOfClass:[NSDictionary class]]) out=o; }
+        dispatch_semaphore_signal(sem);
+    }];
+    [t resume];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW,(int64_t)35*NSEC_PER_SEC));
+    if (codeOut) *codeOut=code;
+    return out;
+}
+static NSString *farmStr(id v){
+    if ([v isKindOfClass:[NSString class]]) return v;
+    if ([v isKindOfClass:[NSNumber class]]) return [v stringValue];
+    return @"";
+}
+// Bo hau to _all/_thailand/_us/_cmt -> action goc (commentfb|comment|like|love|care|haha|wow|sad|angry|follow|share)
+static NSString *farmBaseAction(NSString *a){
+    NSString *s=a?:@""; NSArray *suf=@[@"_all",@"_thailand",@"_us",@"_cmt"]; BOOL ch=YES;
+    while (ch){ ch=NO; for (NSString *x in suf) if ([s hasSuffix:x]){ s=[s substringToIndex:s.length-x.length]; ch=YES; } }
+    return s;
+}
+static NSString *farmJobText(NSDictionary *job){
+    for (NSString *k in @[@"job_info",@"content",@"comment",@"text",@"message"]){ id v=job[k]; if ([v isKindOfClass:[NSString class]]&&[v length]) return v; }
+    static NSArray *CMT; static dispatch_once_t o; dispatch_once(&o,^{ CMT=@[@"Hay qua",@"Dep qua",@"Tuyet voi",@"Qua dinh",@"Ung ho ban",@"Thich qua",@"Qua hay",@"Xuat sac",@"Qua tuyet",@"Chat luong",@"Qua ok luon",@"Rat hay",@"Qua chat"]; });
+    return CMT[arc4random_uniform((uint32_t)CMT.count)];
+}
+static NSString *farmBareId(NSDictionary *job){
+    id oid=job[@"object_id"]; if ([oid isKindOfClass:[NSString class]]&&[oid length]) return oid;
+    id lnk=job[@"link"];      if ([lnk isKindOfClass:[NSString class]]&&[lnk length]) return lnk;
+    NSString *full=[job[@"full_link"] isKindOfClass:[NSString class]]?job[@"full_link"]:@"";
+    for (NSString *pat in @[@"story_fbid=([0-9]+)",@"fbid=([0-9]+)",@"/permalink/([0-9]+)",@"/posts/([0-9]+)",@"/reels?/([0-9]+)",@"([0-9]{8,})"]){ NSString *g=firstGroup(full,pat); if (g.length) return g; }
+    return nil;
+}
+// Bai group -> composite gid_pid (cho /likes an khi la thanh vien); con lai -> bare id.
+static NSString *farmJobObject(NSDictionary *job){
+    NSString *full=[job[@"full_link"] isKindOfClass:[NSString class]]?job[@"full_link"]:@"";
+    NSString *gid=firstGroup(full,@"/groups/([0-9]+)/permalink/[0-9]+");
+    NSString *pid=firstGroup(full,@"/groups/[0-9]+/permalink/([0-9]+)");
+    if (!gid.length){ gid=firstGroup(full,@"/groups/([0-9]+)/posts/[0-9]+"); pid=firstGroup(full,@"/groups/[0-9]+/posts/([0-9]+)"); }
+    if (gid.length&&pid.length) return [NSString stringWithFormat:@"%@_%@",gid,pid];
+    return farmBareId(job);
+}
+static NSString *farmFollowTarget(NSDictionary *job){
+    NSString *as=farmStr(job[@"author_id"]);
+    if (as.length && ![as isEqualToString:@"null"]) return as;
+    NSString *full=[job[@"full_link"] isKindOfClass:[NSString class]]?job[@"full_link"]:@"";
+    NSString *g=firstGroup(full,@"profile\\.php\\?id=([0-9]+)"); if (g.length) return g;
+    g=firstGroup(full,@"facebook\\.com/([0-9]+)"); if (g.length) return g;
+    return farmBareId(job);
+}
+static BOOL farmRespOK(NSInteger code, NSString *res){
+    return code==200 && ([res rangeOfString:@"\"id\""].location!=NSNotFound || [res rangeOfString:@"\"success\":true"].location!=NSNotFound);
+}
+static BOOL farmRespDie(NSString *res){
+    NSString *s=res.lowercaseString;
+    return [s rangeOfString:@"does not exist"].location!=NSNotFound || [s rangeOfString:@"cannot be loaded"].location!=NSNotFound || [s rangeOfString:@"deleted"].location!=NSNotFound;
+}
+// co de FarmVC (nut Dung) ngat vong farm dang chay o background.
+static volatile BOOL gFarmStop=NO, gFarmRunning=NO;
+
+// ============================================================================
 // PHAN 3: HTTP server 127.0.0.1:9090 (JSON) + audio keepalive (port RIENG, tranh dung 46980 cua tweak cu)
 // ============================================================================
 static NSString *buildJSON(void){
@@ -553,6 +635,14 @@ static void startKeepAlive(void){
 @property(strong) UILabel     *status;        // token status
 @property(strong) CAGradientLayer *bgGrad;
 @end
+@interface FarmVC : UIViewController <UITextFieldDelegate>
+@property(strong) UITextField *tokF, *uidF, *countF, *delayF;   // TDTT token, uid farm, so luot, delay phut
+@property(strong) UITextView *out;
+@property(strong) UILabel *status;
+@property(strong) CAGradientLayer *bgGrad;
+@property(strong) NSArray *pages;                                // {id,name,access_token,category}
+@property(copy)   NSString *selId, *selName, *selTok;            // page dang chon
+@end
 @implementation VC
 - (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
 - (void)viewWillAppear:(BOOL)animated{ [super viewWillAppear:animated]; [self showStatus]; }
@@ -666,6 +756,9 @@ static void startKeepAlive(void){
         [self btn:@"📖 API mẫu" sel:@selector(doSamples) color:orange],
         [self btn:@"</> GET custom" sel:@selector(doCustomGet) color:gray],
     ]];
+    UIStackView *acts5=[self row:@[
+        [self btn:@"🚜 FARM JOB (Trao Đổi Tương Tác)" sel:@selector(doFarm) color:fbblue],
+    ]];
     // thanh công cụ log
     UILabel *logtt=[self hdr:@"⬛ Log · Kết quả"];
     UIButton *bcopy=[self chip:@"📋 Copy" sel:@selector(doCopyLog)];
@@ -683,7 +776,7 @@ static void startKeepAlive(void){
     // Tất cả nội dung nằm trong 1 stack dọc, bọc UIScrollView => màn nhỏ (SE/6S) cuộn được,
     // thanh Token/Cookie luôn hiện (không bị Auto Layout ép khuất khi tràn màn).
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[
-        head, card, tokRow, self.objField, self.textField, rhead, reacts, ahead, acts1, acts2, acts3, acts4, logbar, self.out ]];
+        head, card, tokRow, self.objField, self.textField, rhead, reacts, ahead, acts1, acts2, acts3, acts4, acts5, logbar, self.out ]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=8;
     v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
@@ -795,6 +888,12 @@ static void startKeepAlive(void){
 // mở UI riêng cho PAGE
 - (void)doPages{
     PageVC *vc=[PageVC new];
+    vc.modalPresentationStyle=UIModalPresentationFullScreen;
+    [self presentViewController:vc animated:YES completion:nil];
+}
+// mở UI riêng FARM JOB (TĐTT)
+- (void)doFarm{
+    FarmVC *vc=[FarmVC new];
     vc.modalPresentationStyle=UIModalPresentationFullScreen;
     [self presentViewController:vc animated:YES completion:nil];
 }
@@ -1241,6 +1340,274 @@ static void startKeepAlive(void){
                 nm,(unsigned long)img.length,pid,(long)c1,(long)c2,r2,(c2==200?@"✅ Đã set avatar Page":@"❌ Set thất bại")];
         });
     });
+}
+@end
+
+// ============================================================================
+// PHAN 5: FarmVC - Trang FARM JOB (Trao Doi Tuong Tac). Chon page -> Cau hinh UID -> Chay Job -> Dung.
+//   Farm DANH NGHIA PAGE: moi thao tac dung PAGE TOKEN (gActToken=selTok), uid = uid/link page farm.
+// ============================================================================
+@implementation FarmVC
+- (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
+- (UIButton *)b:(NSString *)t sel:(SEL)s color:(UIColor *)c{
+    UIButton *x=[UIButton buttonWithType:UIButtonTypeSystem]; [x setTitle:t forState:0];
+    [x setTitleColor:[UIColor whiteColor] forState:0]; x.backgroundColor=c;
+    x.titleLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold]; x.layer.cornerRadius=10;
+    x.titleLabel.adjustsFontSizeToFitWidth=YES; x.titleLabel.minimumScaleFactor=0.55; x.titleLabel.textAlignment=NSTextAlignmentCenter;
+    [x addTarget:self action:s forControlEvents:UIControlEventTouchUpInside];
+    [x.heightAnchor constraintEqualToConstant:44].active=YES; return x;
+}
+- (UITextField *)f:(NSString *)ph{ UITextField *x=[UITextField new]; x.placeholder=ph; x.borderStyle=UITextBorderStyleRoundedRect;
+    x.autocorrectionType=UITextAutocorrectionTypeNo; x.autocapitalizationType=UITextAutocapitalizationTypeNone;
+    x.font=[UIFont systemFontOfSize:14]; x.delegate=self; x.backgroundColor=[UIColor secondarySystemBackgroundColor];
+    x.clearButtonMode=UITextFieldViewModeWhileEditing; [x.heightAnchor constraintEqualToConstant:40].active=YES; return x; }
+- (UIStackView *)row:(NSArray *)a{ UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:a];
+    s.axis=UILayoutConstraintAxisHorizontal; s.distribution=UIStackViewDistributionFillEqually; s.spacing=6; return s; }
+- (BOOL)textFieldShouldReturn:(UITextField *)tf{ [tf resignFirstResponder]; return YES; }
+- (NSString *)trim:(NSString *)s{ return [(s?:@"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]; }
+
+- (void)viewDidLoad{
+    [super viewDidLoad];
+    self.view.backgroundColor=[UIColor whiteColor];
+    CAGradientLayer *gl=[CAGradientLayer layer];
+    gl.colors=@[(id)[UIColor colorWithRed:0.80 green:0.90 blue:1.0 alpha:1].CGColor,
+                (id)[UIColor colorWithRed:0.97 green:0.985 blue:1.0 alpha:1].CGColor];
+    gl.startPoint=CGPointMake(0,0); gl.endPoint=CGPointMake(0,1);
+    [self.view.layer insertSublayer:gl atIndex:0]; self.bgGrad=gl;
+    UIColor *fbblue=[UIColor colorWithRed:0.09 green:0.47 blue:0.95 alpha:1];
+    UIColor *green=[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1];
+    UIColor *purple=[UIColor colorWithRed:0.50 green:0.23 blue:0.83 alpha:1];
+    UIColor *red=[UIColor colorWithRed:0.85 green:0.20 blue:0.20 alpha:1];
+    UIColor *gray=[UIColor colorWithWhite:0.45 alpha:1];
+
+    UILabel *title=[UILabel new]; title.text=@"🚜 Farm Job (TĐTT)"; title.textColor=fbblue;
+    title.font=[UIFont systemFontOfSize:19 weight:UIFontWeightBold];
+    UIButton *close=[UIButton buttonWithType:UIButtonTypeSystem]; [close setTitle:@"✕ Đóng" forState:0];
+    [close setTitleColor:gray forState:0]; close.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    [close addTarget:self action:@selector(doClose) forControlEvents:UIControlEventTouchUpInside];
+    UIStackView *head=[[UIStackView alloc] initWithArrangedSubviews:@[title,[UIView new],close]];
+    head.axis=UILayoutConstraintAxisHorizontal; head.alignment=UIStackViewAlignmentCenter;
+
+    self.status=[UILabel new]; self.status.numberOfLines=0;
+    self.status.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
+    UIView *card=[UIView new]; card.backgroundColor=[[UIColor whiteColor] colorWithAlphaComponent:0.78]; card.layer.cornerRadius=12;
+    card.layer.borderWidth=0.5; card.layer.borderColor=[UIColor colorWithWhite:0.75 alpha:1].CGColor;
+    self.status.translatesAutoresizingMaskIntoConstraints=NO; [card addSubview:self.status];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.status.topAnchor constraintEqualToAnchor:card.topAnchor constant:9],
+        [self.status.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-9],
+        [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
+        [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12] ]];
+
+    self.tokF=[self f:@"🔑 TDTT API token  (Bearer xxx|yyy) — lưu máy, KHÔNG lên git"];
+    self.tokF.text=tdttToken();
+    self.tokF.secureTextEntry=YES;
+    self.uidF=[self f:@"🆔 UID / link profile page farm"];
+    self.countF=[self f:@"🔁 Số lần farm (0 = chạy đến khi Dừng)"]; self.countF.keyboardType=UIKeyboardTypeNumberPad;
+    self.delayF=[self f:@"⏱ Delay sau mỗi lượt get-job thành công (phút)"]; self.delayF.keyboardType=UIKeyboardTypeDecimalPad;
+
+    UIStackView *r0=[self row:@[ [self b:@"📄 Chọn Page farm" sel:@selector(doPickPage) color:purple] ]];
+    UIStackView *r1=[self row:@[ [self b:@"⚙️ Cấu hình UID" sel:@selector(doConfig) color:green],
+                                 [self b:@"▶️ Chạy Job" sel:@selector(doRun) color:fbblue],
+                                 [self b:@"⏹ Dừng" sel:@selector(doStop) color:red] ]];
+
+    self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
+    self.out.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
+    self.out.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1]; self.out.textColor=[UIColor colorWithWhite:0.92 alpha:1];
+    self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
+    [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:230].active=YES;
+
+    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.tokF,self.uidF,self.countF,self.delayF,r0,r1,self.out]];
+    v.axis=UILayoutConstraintAxisVertical; v.spacing=9; v.translatesAutoresizingMaskIntoConstraints=NO;
+    UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
+    sc.backgroundColor=[UIColor clearColor]; sc.keyboardDismissMode=UIScrollViewKeyboardDismissModeInteractive; sc.alwaysBounceVertical=YES;
+    [sc addSubview:v]; [self.view addSubview:sc];
+    UILayoutGuide *g=self.view.safeAreaLayoutGuide, *cg=sc.contentLayoutGuide, *fg=sc.frameLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [sc.topAnchor constraintEqualToAnchor:g.topAnchor constant:8],
+        [sc.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
+        [sc.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
+        [sc.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
+        [v.topAnchor constraintEqualToAnchor:cg.topAnchor constant:2],
+        [v.bottomAnchor constraintEqualToAnchor:cg.bottomAnchor constant:-10],
+        [v.leadingAnchor constraintEqualToAnchor:cg.leadingAnchor constant:10],
+        [v.trailingAnchor constraintEqualToAnchor:cg.trailingAnchor constant:-10],
+        [v.widthAnchor constraintEqualToAnchor:fg.widthAnchor constant:-20] ]];
+    [self showStatus];
+    self.out.text=@"1) Dán TDTT token (lưu máy).  2) '📄 Chọn Page farm'.\n3) '⚙️ Cấu hình UID' (lần đầu / qua 24h).  4) '▶️ Chạy Job'.\nFarm dùng PAGE TOKEN — comment/like/react/follow/share như Page.";
+}
+- (void)toast:(NSString *)m{
+    UILabel *l=[UILabel new]; l.text=m; l.textColor=[UIColor whiteColor]; l.numberOfLines=0;
+    l.backgroundColor=[[UIColor blackColor] colorWithAlphaComponent:0.85]; l.textAlignment=NSTextAlignmentCenter;
+    l.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold]; l.layer.cornerRadius=10; l.clipsToBounds=YES;
+    l.translatesAutoresizingMaskIntoConstraints=NO; [self.view addSubview:l];
+    [NSLayoutConstraint activateConstraints:@[
+        [l.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [l.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-24],
+        [l.widthAnchor constraintLessThanOrEqualToAnchor:self.view.widthAnchor multiplier:0.86],
+        [l.heightAnchor constraintGreaterThanOrEqualToConstant:40] ]];
+    l.alpha=0; [UIView animateWithDuration:0.2 animations:^{ l.alpha=1; } completion:^(BOOL f){
+        [UIView animateWithDuration:0.3 delay:1.5 options:0 animations:^{ l.alpha=0; } completion:^(BOOL f2){ [l removeFromSuperview]; }]; }];
+}
+- (void)showStatus{
+    NSString *tk=tdttToken();
+    NSString *pg=self.selTok.length?[NSString stringWithFormat:@"🟢 %@ (id=%@, token %lu)",self.selName,self.selId,(unsigned long)self.selTok.length]:@"⚪️ chưa chọn";
+    self.status.text=[NSString stringWithFormat:@"TDTT token: %@  •  %@\nPage farm: %@",
+        tk.length?[NSString stringWithFormat:@"%lu ký tự",(unsigned long)tk.length]:@"(chưa nhập)",
+        gFarmRunning?@"▶️ ĐANG FARM":@"⏹ dừng", pg];
+}
+- (void)logln:(NSString *)s{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSString *cur=self.out.text?:@"";
+        if (cur.length>8000) cur=[cur substringFromIndex:cur.length-6000];
+        self.out.text=[NSString stringWithFormat:@"%@%@%@", cur, cur.length?@"\n":@"", s];
+        [self.out scrollRangeToVisible:NSMakeRange(self.out.text.length,0)];
+    });
+}
+- (void)sleepStop:(double)sec{ double e=0; while (e<sec && !gFarmStop){ [NSThread sleepForTimeInterval:1.0]; e+=1.0; } }
+- (void)doClose{ gFarmStop=YES; gActToken=gToken; gActLabel=@"Acc chính"; [self dismissViewControllerAnimated:YES completion:nil]; }
+
+// ----- chon page (dung ACC token liet ke /me/accounts, giong PageVC) -----
+- (void)doPickPage{
+    [self.view endEditing:YES];
+    if (self.pages.count){ [self presentPagePicker]; return; }
+    self.out.text=@"… GET /me/accounts (acc token)";
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        gActToken=gToken;
+        NSInteger code=0; NSString *res=fbCall(@"GET",@"me/accounts?fields=id,name,access_token,category",nil,&code);
+        NSMutableArray *ps=[NSMutableArray array];
+        id o=[NSJSONSerialization JSONObjectWithData:([res dataUsingEncoding:NSUTF8StringEncoding]?:[NSData data]) options:0 error:nil];
+        id data=[o isKindOfClass:[NSDictionary class]]?o[@"data"]:nil;
+        if ([data isKindOfClass:[NSArray class]]) for (id p in data){ if ([p isKindOfClass:[NSDictionary class]] && p[@"access_token"]) [ps addObject:p]; }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.pages=ps;
+            if (ps.count==0){ self.out.text=[NSString stringWithFormat:@"[HTTP %ld]\n%@\n\n❌ Acc không quản trị page nào.",(long)code,res]; return; }
+            [self presentPagePicker];
+        });
+    });
+}
+- (void)presentPagePicker{
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Chọn Page farm" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSInteger i=0;i<(NSInteger)self.pages.count;i++){
+        NSDictionary *p=self.pages[i]; NSInteger idx=i;
+        [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@  (%@)",p[@"name"],p[@"category"]?:@"?"] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setPageIdx:idx]; }]];
+    }
+    [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    ac.popoverPresentationController.sourceView=self.view;
+    ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2,self.view.bounds.size.height/2,1,1);
+    [self presentViewController:ac animated:YES completion:nil];
+}
+- (void)setPageIdx:(NSInteger)i{
+    if (i<0 || i>=(NSInteger)self.pages.count) return;
+    NSDictionary *p=self.pages[i];
+    self.selId=farmStr(p[@"id"]); self.selName=p[@"name"]?:@"?"; self.selTok=p[@"access_token"];
+    gActToken=self.selTok; gActLabel=[@"Page: " stringByAppendingString:self.selName];
+    if (![self trim:self.uidF.text].length) self.uidF.text=self.selId;   // mac dinh uid = admin id; user co the thay bang profile uid/link
+    [self showStatus];
+    [self toast:[@"✅ " stringByAppendingString:self.selName]];
+}
+- (BOOL)saveTokOrWarn{
+    setTdttToken([self trim:self.tokF.text]); [self showStatus];
+    if (!tdttToken().length){ [self toast:@"❌ Nhập TDTT token trước"]; return NO; }
+    return YES;
+}
+
+// ----- Cau hinh UID (config-uid) -----
+- (void)doConfig{
+    [self.view endEditing:YES];
+    if (![self saveTokOrWarn]) return;
+    NSString *raw=[self trim:self.uidF.text];
+    if (!raw.length){ [self toast:@"❌ Nhập UID/link page"]; return; }
+    NSString *auth=tdttToken();
+    self.out.text=[NSString stringWithFormat:@"… config-uid  uid=%@", raw];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        NSString *uid=raw;
+        if ([raw rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound){ NSString *r=resolveObject(raw); if (r.length) uid=r; }
+        NSInteger c=0; NSDictionary *resp=tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":uid,@"platform":@"facebook"},auth,&c);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.out.text=[NSString stringWithFormat:@"⚙️ CẤU HÌNH UID\nuid = %@\n[HTTP %ld]  success=%@\n%@",
+                uid,(long)c, farmStr(resp[@"success"]), farmStr(resp[@"message"])];
+        });
+    });
+}
+
+// ----- lam 1 job (FB REST page token) + report. Tra 1 dong log. -----
+- (NSString *)runJob:(NSDictionary *)job uid:(NSString *)uid tok:(NSString *)tok auth:(NSString *)auth{
+    NSString *action=farmStr(job[@"action"]); NSString *base=farmBaseAction(action);
+    static NSDictionary *RMAP; static dispatch_once_t ro; dispatch_once(&ro,^{ RMAP=@{@"love":@"LOVE",@"care":@"CARE",@"haha":@"HAHA",@"wow":@"WOW",@"sad":@"SAD",@"angry":@"ANGRY"}; });
+    BOOL ok=NO, die=NO; NSString *note=@"", *res=@""; NSInteger code=0;
+    gActToken=tok;
+    if ([base isEqualToString:@"follow"]){
+        NSString *tgt=farmFollowTarget(job);
+        if (!tgt.length){ die=YES; note=@"không có target follow"; }
+        else { res=fbCall(@"POST",[NSString stringWithFormat:@"%@/subscribers",tgt],@{@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"follow %@",tgt]; }
+    } else {
+        NSString *obj=farmJobObject(job);
+        if (!obj.length){ die=YES; note=@"không có object_id"; }
+        else if ([base isEqualToString:@"commentfb"]||[base isEqualToString:@"comment"]){
+            res=fbCall(@"POST",[NSString stringWithFormat:@"%@/comments",obj],@{@"message":farmJobText(job)},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"cmt %@",obj];
+        } else if ([base isEqualToString:@"like"]){
+            res=fbCall(@"POST",[NSString stringWithFormat:@"%@/likes",obj],nil,&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"like %@",obj];
+        } else if (RMAP[base]){
+            res=fbCall(@"POST",[NSString stringWithFormat:@"%@/reactions",obj],@{@"type":RMAP[base]},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"%@ %@",base,obj];
+        } else if ([base isEqualToString:@"share"]){
+            NSString *lnk=([job[@"full_link"] isKindOfClass:[NSString class]]&&[job[@"full_link"] length])?job[@"full_link"]:obj;
+            res=fbCall(@"POST",@"me/feed",@{@"link":lnk,@"message":farmJobText(job)},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=@"share";
+        } else { note=[NSString stringWithFormat:@"action không hỗ trợ: %@",action]; }
+    }
+    [NSThread sleepForTimeInterval:3.0+((double)arc4random_uniform(2000))/1000.0];   // 3-5s roi moi report
+    id jid=job[@"job_id"]; if (!jid || jid==[NSNull null]) jid=@"";
+    NSInteger rc=0;
+    NSDictionary *rr=tdttCall(@"POST",@"/api/v2/reports",@{ @"field":action, @"isSuccess":@(ok), @"isJobDie":@(ok?NO:die), @"jobId":jid, @"uidId":uid, @"note":note, @"platform":@"facebook" },auth,&rc);
+    NSString *rmsg=farmStr(rr[@"message"]);
+    return [NSString stringWithFormat:@"• [%@] %@ | REST ok=%@ die=%@ http=%ld | report:%@ %@",
+        action, note, ok?@"Y":@"N", die?@"Y":@"N", (long)code, farmStr(rr[@"success"]).length?farmStr(rr[@"success"]):@"?", rmsg];
+}
+
+// ----- Chay Job (vong farm o background) -----
+- (void)doRun{
+    [self.view endEditing:YES];
+    if (![self saveTokOrWarn]) return;
+    if (!self.selTok.length){ [self toast:@"❌ Chọn Page farm trước"]; return; }
+    NSString *raw=[self trim:self.uidF.text];
+    if (!raw.length){ [self toast:@"❌ Nhập UID/link page farm"]; return; }
+    if (gFarmRunning){ [self toast:@"⚠️ Farm đang chạy"]; return; }
+    NSInteger cnt=self.countF.text.integerValue;            // <=0 = chay den khi Dung
+    double dmin=self.delayF.text.doubleValue; if (dmin<0) dmin=0;
+    NSString *tok=self.selTok, *name=self.selName, *auth=tdttToken();
+    self.out.text=[NSString stringWithFormat:@"🚜 BẮT ĐẦU FARM\nPage: %@\nSố lượt: %@  •  Delay: %g phút",
+        name, cnt>0?@(cnt).stringValue:@"∞ (đến khi Dừng)", dmin];
+    [self showStatus];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
+        NSString *uid=raw;
+        if ([raw rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound){ NSString *r=resolveObject(raw); if (r.length) uid=r; }
+        gFarmStop=NO; gFarmRunning=YES;
+        dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
+        [self logln:[NSString stringWithFormat:@"UID farm = %@  (token page: %@)", uid, name]];
+        NSInteger total=cnt>0?cnt:-1; double delaySec=dmin*60.0;
+        NSInteger rounds=0, done=0;
+        while (!gFarmStop && (total<0 || rounds<total)){
+            gActToken=tok;
+            NSInteger gc=0;
+            NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":uid,@"fields":TDTT_FIELDS,@"platform":@"facebook"},auth,&gc);
+            NSString *code=farmStr(resp[@"code"]); if (!code.length) code=@"?";
+            id arrv=resp[@"data"]; NSArray *jobs=[arrv isKindOfClass:[NSArray class]]?arrv:nil;
+            if (!jobs.count){ [self logln:[NSString stringWithFormat:@"— get-jobs: KHÔNG job (code=%@ http=%ld) → nghỉ 12s", code,(long)gc]]; [self sleepStop:12]; continue; }
+            rounds++;
+            [self logln:[NSString stringWithFormat:@"━━ Lượt #%ld: %lu job (code=%@) ━━",(long)rounds,(unsigned long)jobs.count,code]];
+            for (NSDictionary *job in jobs){ if (gFarmStop) break; if (![job isKindOfClass:[NSDictionary class]]) continue;
+                [self logln:[self runJob:job uid:uid tok:tok auth:auth]]; done++;
+                [self sleepStop:2.5+((double)arc4random_uniform(3500))/1000.0]; }
+            if (!gFarmStop && (total<0 || rounds<total) && delaySec>0){ [self logln:[NSString stringWithFormat:@"⏸ nghỉ %g phút trước lượt sau…",dmin]]; [self sleepStop:delaySec]; }
+        }
+        gFarmRunning=NO;
+        dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
+        [self logln:[NSString stringWithFormat:@"=== KẾT THÚC === %ld job / %ld lượt%@",(long)done,(long)rounds, gFarmStop?@"  (đã bấm Dừng)":@""]];
+    });
+}
+- (void)doStop{
+    if (!gFarmRunning){ [self toast:@"Không có farm đang chạy"]; return; }
+    gFarmStop=YES; [self toast:@"⏹ Đang dừng…"]; [self logln:@"⏹ Yêu cầu DỪNG — sẽ dừng sau job hiện tại."];
 }
 @end
 

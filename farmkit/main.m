@@ -439,7 +439,9 @@ static NSString *fbUploadPhotoData(NSData *img, BOOL published, NSInteger *statu
 // ============================================================================
 #define TDTT_BASE   @"https://public.traodoituongtac.com"
 #define TDTT_VER    @"public_ver_1"
-#define TDTT_FIELDS @"commentfb_all,like_all,love_all,care_all,haha_all,wow_all,sad_all,angry_all,follow_all"
+// CHI xin tuong tac CHAY DUOC bang page token REST: 6 reaction co dien + like + follow.
+// BO commentfb (page comment bai nguoi khac -> 403) + care (#200, chi GUI/GraphQL doc_id).
+#define TDTT_FIELDS @"like_all,love_all,haha_all,wow_all,sad_all,angry_all,follow_all"
 
 static void setTdttToken(NSString *t){ [[NSUserDefaults standardUserDefaults] setObject:(t?:@"") forKey:@"tdtt_token"]; }
 // Tra token da chuan hoa: tu them "Bearer " neu user dan thieu (thieu prefix = TDTT tra code=UNAUTHORIZED du HTTP 200).

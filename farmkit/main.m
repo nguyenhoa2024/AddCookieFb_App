@@ -559,6 +559,25 @@ static NSString *farmJobText(NSDictionary *job){
     static NSArray *CMT; static dispatch_once_t o; dispatch_once(&o,^{ CMT=@[@"Hay qua",@"Dep qua",@"Tuyet voi",@"Qua dinh",@"Ung ho ban",@"Thich qua",@"Qua hay",@"Xuat sac",@"Qua tuyet",@"Chat luong",@"Qua ok luon",@"Rat hay",@"Qua chat"]; });
     return CMT[arc4random_uniform((uint32_t)CMT.count)];
 }
+// Nhan dien cmt CASINO/co bac (data ban tu job). Chuan hoa: thuong hoa + d->d + bo dau + bo ky tu khong alnum
+// -> 1 chuoi lien (bat ca "nổ hũ", "n o h u", "n.ổ.h.ũ"), roi do keyword + brand nha cai + telegram.
+static BOOL farmTextIsCasino(NSString *s){
+    if (![s isKindOfClass:[NSString class]] || !s.length) return NO;
+    NSString *low=[[s lowercaseString] stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
+    NSMutableString *m=[[low decomposedStringWithCanonicalMapping] mutableCopy];
+    CFStringTransform((__bridge CFMutableStringRef)m, NULL, kCFStringTransformStripCombiningMarks, false);
+    if ([m rangeOfString:@"t.me/"].location!=NSNotFound) return YES;
+    NSString *flat=[[m componentsSeparatedByCharactersInSet:[[NSCharacterSet alphanumericCharacterSet] invertedSet]] componentsJoinedByString:@""];
+    static NSArray *KW; static dispatch_once_t o; dispatch_once(&o,^{ KW=@[
+        @"nohu",@"taixiu",@"xocdia",@"cacuoc",@"nhacai",@"lode",@"danhbai",@"gamebai",@"danhlo",@"danhde",
+        @"doithuong",@"soicau",@"keonhacai",@"baucua",@"slotgame",@"quayhu",@"nasohu",@"napthe",@"naprut",
+        @"sunwin",@"hitclub",@"b52club",@"rikvip",@"go88",@"iwin",@"jun88",@"fun88",@"789bet",@"78win",
+        @"new88",@"sv388",@"debet",@"f8bet",@"sodo66",@"kubet",@"typhu88",@"may88",@"vn88",@"shbet",
+        @"8xbet",@"mu88",@"qh88",@"fb88",@"33win",@"hi88",@"win79",@"lucky88",@"nbet",@"789club"
+    ]; });
+    for (NSString *k in KW) if ([flat rangeOfString:k].location!=NSNotFound) return YES;
+    return NO;
+}
 static NSString *farmBareId(NSDictionary *job){
     id oid=job[@"object_id"]; if ([oid isKindOfClass:[NSString class]]&&[oid length]) return oid;
     id lnk=job[@"link"];      if ([lnk isKindOfClass:[NSString class]]&&[lnk length]) return lnk;
@@ -1773,7 +1792,12 @@ static void startKeepAlive(void){
         NSString *obj=farmJobObject(job);
         if (!obj.length){ die=YES; note=@"không có object_id"; }
         else if ([base isEqualToString:@"commentfb"]||[base isEqualToString:@"comment"]){
-            res=fbCall(@"POST",[NSString stringWithFormat:@"%@/comments",obj],@{@"message":farmJobText(job),@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"cmt %@",obj];
+            NSString *txt=farmJobText(job);
+            if (farmTextIsCasino(txt)){                    // data casino/co bac -> KHONG cmt, bao job die
+                ok=NO; die=YES; note=[NSString stringWithFormat:@"⛔ bỏ qua (nghi casino/cờ bạc): %@", txt.length>40?[[txt substringToIndex:40] stringByAppendingString:@"…"]:txt];
+            } else {
+                res=fbCall(@"POST",[NSString stringWithFormat:@"%@/comments",obj],@{@"message":txt,@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"cmt %@",obj];
+            }
         } else if ([base isEqualToString:@"like"]){
             res=fbCall(@"POST",[NSString stringWithFormat:@"%@/likes",obj],@{@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"like %@",obj];
         } else if (RMAP[base]){

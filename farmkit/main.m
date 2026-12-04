@@ -511,7 +511,10 @@ static NSString *farmFollowTarget(NSDictionary *job){
     return farmBareId(job);
 }
 static BOOL farmRespOK(NSInteger code, NSString *res){
-    return code==200 && ([res rangeOfString:@"\"id\""].location!=NSNotFound || [res rangeOfString:@"\"success\":true"].location!=NSNotFound);
+    if (code!=200) return NO;
+    NSString *t=[res stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if ([t isEqualToString:@"true"]) return YES;   // like/reactions/subscribers tra PLAIN "true" (khong phai JSON)
+    return [res rangeOfString:@"\"id\""].location!=NSNotFound || [res rangeOfString:@"\"success\":true"].location!=NSNotFound;
 }
 static BOOL farmRespDie(NSString *res){
     NSString *s=res.lowercaseString;
@@ -1587,11 +1590,13 @@ static void startKeepAlive(void){
         NSString *obj=farmJobObject(job);
         if (!obj.length){ die=YES; note=@"không có object_id"; }
         else if ([base isEqualToString:@"commentfb"]||[base isEqualToString:@"comment"]){
-            res=fbCall(@"POST",[NSString stringWithFormat:@"%@/comments",obj],@{@"message":farmJobText(job)},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"cmt %@",obj];
+            res=fbCall(@"POST",[NSString stringWithFormat:@"%@/comments",obj],@{@"message":farmJobText(job),@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"cmt %@",obj];
         } else if ([base isEqualToString:@"like"]){
-            res=fbCall(@"POST",[NSString stringWithFormat:@"%@/likes",obj],nil,&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"like %@",obj];
+            res=fbCall(@"POST",[NSString stringWithFormat:@"%@/likes",obj],@{@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"like %@",obj];
         } else if (RMAP[base]){
-            res=fbCall(@"POST",[NSString stringWithFormat:@"%@/reactions",obj],@{@"type":RMAP[base]},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"%@ %@",base,obj];
+            NSString *TY=RMAP[base];                         // chi 5 type nay set duoc qua REST (/reactions); CARE -> #200, can GUI
+            if ([TY isEqualToString:@"CARE"]){ note=[NSString stringWithFormat:@"care %@ (REST #200 - cần GUI)",obj]; }
+            else { res=fbCall(@"POST",[NSString stringWithFormat:@"%@/reactions",obj],@{@"type":TY,@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"%@ %@",base,obj]; }
         } else if ([base isEqualToString:@"share"]){
             NSString *lnk=([job[@"full_link"] isKindOfClass:[NSString class]]&&[job[@"full_link"] length])?job[@"full_link"]:obj;
             res=fbCall(@"POST",@"me/feed",@{@"link":lnk,@"message":farmJobText(job)},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=@"share";

@@ -656,6 +656,8 @@ static void startKeepAlive(void){
 @property(assign) NSInteger logN;                                // dem dong log -> tu clear moi 50 dong
 @property(strong) UIButton *unitBtn;                             // toggle don vi delay
 @property(assign) BOOL delayMin;                                 // NO=giay (mac dinh), YES=phut
+@property(strong) UIButton *rotBtn;                              // toggle xoay vong page
+@property(assign) BOOL rotatePages;                              // YES=xoay het page tren may sau moi luot
 @end
 @implementation VC
 - (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
@@ -1395,6 +1397,12 @@ static void startKeepAlive(void){
 - (NSString *)trim:(NSString *)s{ return [(s?:@"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]; }
 - (void)dismissKb{ [self.view endEditing:YES]; }
 - (void)toggleUnit{ self.delayMin=!self.delayMin; [self.unitBtn setTitle:(self.delayMin?@"Phút ⇄":@"Giây ⇄") forState:0]; [self toast:self.delayMin?@"Delay tính theo PHÚT":@"Delay tính theo GIÂY"]; }
+- (void)toggleRotate{
+    self.rotatePages=!self.rotatePages;
+    [self.rotBtn setTitle:(self.rotatePages?@"🔄 Xoay page: BẬT":@"🔄 Xoay page: TẮT") forState:0];
+    self.rotBtn.backgroundColor=self.rotatePages?[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1]:[UIColor colorWithWhite:0.45 alpha:1];
+    [self toast:self.rotatePages?@"Xoay vòng TẤT CẢ page trên máy (theo admin id) sau mỗi lượt":@"Tắt xoay — chỉ farm page đang chọn"];
+}
 
 - (void)viewDidLoad{
     [super viewDidLoad];
@@ -1440,7 +1448,8 @@ static void startKeepAlive(void){
     UIStackView *drow=[[UIStackView alloc] initWithArrangedSubviews:@[self.delayF, self.unitBtn]];
     drow.axis=UILayoutConstraintAxisHorizontal; drow.spacing=6; drow.alignment=UIStackViewAlignmentCenter;
 
-    UIStackView *r0=[self row:@[ [self b:@"📄 Chọn Page farm" sel:@selector(doPickPage) color:purple] ]];
+    self.rotBtn=[self b:@"🔄 Xoay page: TẮT" sel:@selector(toggleRotate) color:gray];
+    UIStackView *r0=[self row:@[ [self b:@"📄 Chọn Page" sel:@selector(doPickPage) color:purple], self.rotBtn ]];
     UIStackView *r1=[self row:@[ [self b:@"⚙️ Cấu hình UID" sel:@selector(doConfig) color:green],
                                  [self b:@"▶️ Chạy Job" sel:@selector(doRun) color:fbblue],
                                  [self b:@"⏹ Dừng" sel:@selector(doStop) color:red] ]];
@@ -1623,38 +1632,54 @@ static void startKeepAlive(void){
 - (void)doRun{
     [self.view endEditing:YES];
     if (![self saveTokOrWarn]) return;
-    if (!self.selTok.length){ [self toast:@"❌ Chọn Page farm trước"]; return; }
-    NSString *raw=[self trim:self.uidF.text];
-    if (!raw.length){ [self toast:@"❌ Nhập UID/link page farm"]; return; }
     if (gFarmRunning){ [self toast:@"⚠️ Farm đang chạy"]; return; }
+    BOOL rot=self.rotatePages;
+    NSArray *pages=rot?[self.pages copy]:nil;
+    if (rot){
+        if (pages.count==0){ [self toast:@"❌ Bấm 'Chọn Page' / 'Cấu hình UID' để nạp danh sách page trước"]; return; }
+    } else {
+        if (!self.selTok.length){ [self toast:@"❌ Chọn Page farm (hoặc bật Xoay page)"]; return; }
+        if (![self trim:self.uidF.text].length){ [self toast:@"❌ Nhập UID/link page farm"]; return; }
+    }
+    NSString *raw=[self trim:self.uidF.text];
     NSInteger cnt=self.countF.text.integerValue;            // <=0 = chay den khi Dung
     double dval=self.delayF.text.doubleValue; if (dval<0) dval=0;
     NSString *uStr=self.delayMin?@"phút":@"giây";
     double delaySecs=self.delayMin?dval*60.0:dval;          // nhap giay (mac dinh) hoac phut (toggle)
-    NSString *tok=self.selTok, *name=self.selName, *auth=tdttToken();
+    NSString *sTok=self.selTok, *sName=self.selName?:@"?", *auth=tdttToken();
     [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:(UNAuthorizationOptionAlert|UNAuthorizationOptionSound) completionHandler:^(BOOL g, NSError *e){}];
-    self.out.text=[NSString stringWithFormat:@"🚜 FARM: %@ · lượt %@ · delay %g %@", name, cnt>0?@(cnt).stringValue:@"∞", dval, uStr];
+    self.out.text=[NSString stringWithFormat:@"🚜 FARM %@ · lượt %@ · delay %g %@",
+        rot?[NSString stringWithFormat:@"(xoay %lu page)",(unsigned long)pages.count]:[@": " stringByAppendingString:sName],
+        cnt>0?@(cnt).stringValue:@"∞", dval, uStr];
     self.logN=0;
     [self showStatus];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
-        NSString *uid=raw;
-        if ([raw rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound){ NSString *r=resolveObject(raw); if (r.length) uid=r; }
+        NSString *sUid=raw;
+        if (!rot && [raw rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound){ NSString *r=resolveObject(raw); if (r.length) sUid=r; }
         gFarmStop=NO; gFarmRunning=YES;
         dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
         NSInteger total=cnt>0?cnt:-1; double delaySec=delaySecs;
-        NSInteger rounds=0, done=0;
+        NSInteger rounds=0, done=0; NSUInteger pidx=0;
         while (!gFarmStop && (total<0 || rounds<total)){
+            NSString *tok,*name,*uid;
+            if (rot){ NSDictionary *p=pages[pidx%pages.count]; tok=p[@"access_token"]; name=p[@"name"]?:@"?"; uid=farmStr(p[@"id"]); }
+            else { tok=sTok; name=sName; uid=sUid; }
             gActToken=tok;
             NSInteger gc=0;
             NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":uid,@"fields":TDTT_FIELDS,@"platform":@"facebook"},auth,&gc);
             NSString *code=farmStr(resp[@"code"]); if (!code.length) code=@"?";
             id arrv=resp[@"data"]; NSArray *jobs=[arrv isKindOfClass:[NSArray class]]?arrv:nil;
-            if (!jobs.count){ [self logln:[NSString stringWithFormat:@"hết job (%@) · nghỉ 12s", code]]; [self sleepStop:12]; continue; }
+            if (!jobs.count){
+                [self logln:[NSString stringWithFormat:@"hết job · %@ (%@)%@", name, code, rot?@" → page kế":@" · nghỉ 12s"]];
+                if (rot){ pidx++; [self sleepStop:3]; } else { [self sleepStop:12]; }
+                continue;
+            }
             rounds++;
-            [self logln:[NSString stringWithFormat:@"━ Lượt #%ld · %lu job",(long)rounds,(unsigned long)jobs.count]];
+            [self logln:[NSString stringWithFormat:@"━ Lượt #%ld · %@ · %lu job",(long)rounds,name,(unsigned long)jobs.count]];
             for (NSDictionary *job in jobs){ if (gFarmStop) break; if (![job isKindOfClass:[NSDictionary class]]) continue;
                 [self logln:[self runJob:job uid:uid tok:tok auth:auth]]; done++;
                 [self sleepStop:2.5+((double)arc4random_uniform(3500))/1000.0]; }
+            if (rot){ pidx++; [self logln:[NSString stringWithFormat:@"🔄 xoay page (%lu/%lu)",(unsigned long)(pidx%pages.count)+1,(unsigned long)pages.count]]; }
             if (!gFarmStop && (total<0 || rounds<total) && delaySec>0){ [self logln:[NSString stringWithFormat:@"⏸ nghỉ %g %@",dval,uStr]]; [self sleepStop:delaySec]; }
         }
         gFarmRunning=NO;

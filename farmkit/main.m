@@ -285,6 +285,18 @@ static NSString *firstGroup(NSString *s, NSString *pat){
     if (m && m.numberOfRanges>1){ NSRange r=[m rangeAtIndex:1]; if (r.location!=NSNotFound) return [s substringWithRange:r]; }
     return nil;
 }
+// Share = POST me/feed link= , roi GET status_type cua post vua tao de biet FB co dinh kem RESHARE that
+// (status_type=shared_story) hay chi la post thuong (FB khong scrape duoc link -> chi con caption).
+static NSString *shareAndCheck(NSString *link, NSString *msg){
+    NSMutableDictionary *pr=[@{@"link":link} mutableCopy]; if (msg.length) pr[@"message"]=msg;
+    NSInteger c1=0; NSString *r1=fbCall(@"POST",@"me/feed",pr,&c1);
+    NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9_]+)\"");
+    if (!pid.length) return [NSString stringWithFormat:@"[HTTP %ld] ❌ không tạo được post\n%@",(long)c1,r1];
+    NSInteger c2=0; NSString *r2=fbCall(@"GET",[pid stringByAppendingString:@"?fields=type,status_type,permalink_url"],nil,&c2);
+    BOOL shared=([r2 rangeOfString:@"shared_story"].location!=NSNotFound);
+    return [NSString stringWithFormat:@"[HTTP %ld] post=%@\n%@\n\n🔎 kiểm tra: %@\n=> %@",(long)c1,pid,r1,r2,
+        shared?@"✅ RESHARE THẬT (status_type=shared_story)":@"⚠️ chỉ POST THƯỜNG — FB không đính kèm bài share (giới hạn Graph API, KHÔNG phải lỗi app)"];
+}
 // Resolve input bat ky -> GROUP ID so. Nhan: id so / link web / link phone (m.facebook) / /share/g/ / vanity / fb://group.
 // link phone va web tra CUNG trang (~5KB) chua fb://group/?id=<so> (test LIVE 2026-12-03 ca 6 dang).
 static NSString *resolveGroupId(NSString *x){
@@ -1045,11 +1057,15 @@ static void startKeepAlive(void){
 - (void)doLike{ [self objAct:@"Like" method:@"POST" edge:@"/likes" params:nil]; }
 - (void)doUnlike{ [self objAct:@"Unlike" method:@"DELETE" edge:@"/likes" params:nil]; }
 - (void)doFollow{ [self objAct:@"Follow" method:@"POST" edge:@"/subscribers" params:nil]; }
-- (void)doShare{ NSString *lnk=[self obj];
+- (void)doShare{ NSString *lnk=[self obj]; NSString *msg=[self txt];
     if (![lnk hasPrefix:@"http"]){ [self toast:@"❌ Dán LINK cần share vào ô TRÊN"]; return; }
-    NSMutableDictionary *pr=[@{@"link":lnk} mutableCopy];
-    if ([self txt].length) pr[@"message"]=[self txt];       // ô dưới (nếu có) = caption bài share
-    [self run:@"Share" method:@"POST" path:@"me/feed" params:pr]; }
+    [self.view endEditing:YES];
+    gActToken=gToken; gActLabel=@"Acc chính";                // profile share LUON token ACC (tranh dinh page token cu)
+    self.out.text=[NSString stringWithFormat:@"… Share (trang cá nhân)\nPOST me/feed link=%@", lnk];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        NSString *rs=shareAndCheck(lnk,msg);
+        dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Share (trang cá nhân)\n%@",rs]; });
+    }); }
 - (void)doCustomGet{ [self objAct:@"GET custom" method:@"GET" edge:@"" params:nil]; }
 // Check AVT: GET /{id or me}?fields=picture -> anh that nam album t39.30808-1 -> co avatar.
 - (void)doCheckAvt{
@@ -1333,11 +1349,15 @@ static void startKeepAlive(void){
 - (void)doFollowP{ [self runPEdge:@"Follow" method:@"POST" edge:@"/subscribers" params:nil]; }
 // Share bai: dang 1 link len feed CUA PAGE (me/feed link=, page token). Link o o TREN (raw), caption o DUOI.
 - (void)doShareP{ if (!self.selTok.length){ [self toast:@"❌ Tải + chọn Page trước"]; return; }
-    NSString *lnk=[self obj];
+    NSString *lnk=[self obj]; NSString *msg=[self msg]; NSString *tok=self.selTok, *nm=self.selName?:@"?";
     if (![lnk hasPrefix:@"http"]){ [self toast:@"❌ Dán LINK cần share vào ô TRÊN"]; return; }
-    NSMutableDictionary *pr=[@{@"link":lnk} mutableCopy];
-    if ([self msg].length) pr[@"message"]=[self msg];
-    [self runP:@"Share bài (Page)" method:@"POST" path:@"me/feed" params:pr]; }
+    [self.view endEditing:YES];
+    self.out.text=[NSString stringWithFormat:@"… Share bài (Page: %@)\nPOST me/feed link=%@", nm, lnk];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        gActToken=tok;   // ep page token
+        NSString *rs=shareAndCheck(lnk,msg);
+        dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Share bài (Page: %@)\n%@",nm,rs]; });
+    }); }
 // Check AVT cua Page (dung page token): GET {page_id}?fields=picture
 - (void)doCheckAvtPage{
     if (!self.selId.length){ [self toast:@"❌ Chưa chọn page"]; return; }

@@ -1505,7 +1505,7 @@ static void startKeepAlive(void){
     self.typeDefs=@[ @[@"CMT",@"commentfb"], @[@"👍 Like",@"like_all"], @[@"❤️ Love",@"love_all"],
                      @[@"🤗 Care",@"care_all"], @[@"😆 Haha",@"haha_all"], @[@"😮 Wow",@"wow_all"],
                      @[@"😢 Sad",@"sad_all"], @[@"😡 Angry",@"angry_all"], @[@"➕ Follow",@"follow_all"] ];
-    self.farmTypes=[NSMutableSet setWithArray:@[@"like_all",@"love_all",@"haha_all",@"wow_all",@"sad_all",@"angry_all",@"follow_all"]];  // mac dinh = loai chay duoc (bo CMT 403 + Care #200)
+    self.farmTypes=[NSMutableSet setWithArray:@[@"commentfb",@"like_all"]];  // mac dinh: chi CMT (VN) + Like, con lai OFF
     self.typeBtns=[NSMutableArray array];
     NSMutableArray *typeRows=[NSMutableArray array]; NSMutableArray *cur=[NSMutableArray array];
     for (NSInteger i=0;i<(NSInteger)self.typeDefs.count;i++){
@@ -1520,7 +1520,7 @@ static void startKeepAlive(void){
         if (cur.count==3){ [typeRows addObject:[self row:cur]]; cur=[NSMutableArray array]; }
     }
     if (cur.count) [typeRows addObject:[self row:cur]];
-    self.cmtCountry=@"all";   // mac dinh lay CMT tat ca nuoc; bam nut doi theo quoc gia page
+    self.cmtCountry=@"vn";   // mac dinh CMT Viet Nam; bam nut doi theo quoc gia page
     self.cmtBtn=[UIButton buttonWithType:UIButtonTypeSystem];
     [self.cmtBtn setTitle:[NSString stringWithFormat:@"💬 CMT: %@",[self cmtName:self.cmtCountry]] forState:0];
     [self.cmtBtn setTitleColor:[UIColor whiteColor] forState:0]; self.cmtBtn.backgroundColor=gray;

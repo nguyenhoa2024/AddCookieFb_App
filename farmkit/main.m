@@ -1485,12 +1485,13 @@ static void startKeepAlive(void){
     self.tokF.text=tdttToken();
     [self.tokF addTarget:self action:@selector(tokChanged) forControlEvents:UIControlEventEditingChanged];  // tu luu NGAY khi go -> dong app mo lai khong hoi
     self.uidF=[self f:@"🆔 UID / link profile page farm (tuỳ chọn — Cấu hình UID tự lấy page trên máy)"];
-    self.countF=[self f:@"🔁 Số lần farm (0 = chạy đến khi Dừng)"]; self.countF.keyboardType=UIKeyboardTypeNumberPad;
-    self.delayF=[self f:@"⏱ Delay sau mỗi lượt get-job"]; self.delayF.keyboardType=UIKeyboardTypeDecimalPad;
+    self.countF=[self f:@"🔁 Số lần (0=∞)"]; self.countF.keyboardType=UIKeyboardTypeNumberPad;
+    self.delayF=[self f:@"⏱ Delay"]; self.delayF.keyboardType=UIKeyboardTypeDecimalPad;
     self.unitBtn=[self b:@"Giây ⇄" sel:@selector(toggleUnit) color:gray];
-    [self.unitBtn.widthAnchor constraintEqualToConstant:94].active=YES;
-    UIStackView *drow=[[UIStackView alloc] initWithArrangedSubviews:@[self.delayF, self.unitBtn]];
+    [self.unitBtn.widthAnchor constraintEqualToConstant:86].active=YES;
+    UIStackView *drow=[[UIStackView alloc] initWithArrangedSubviews:@[self.countF, self.delayF, self.unitBtn]];
     drow.axis=UILayoutConstraintAxisHorizontal; drow.spacing=6; drow.alignment=UIStackViewAlignmentCenter;
+    [self.delayF.widthAnchor constraintEqualToAnchor:self.countF.widthAnchor].active=YES;   // 2 o rong bang nhau, nut don vi co dinh
 
     self.rotBtn=[self b:@"🔄 Xoay page: TẮT" sel:@selector(toggleRotate) color:gray];
     UIStackView *r0=[self row:@[ [self b:@"📄 Chọn Page" sel:@selector(doPickPage) color:purple], self.rotBtn ]];
@@ -1504,19 +1505,32 @@ static void startKeepAlive(void){
                      @[@"😢 Sad",@"sad_all"], @[@"😡 Angry",@"angry_all"], @[@"➕ Follow",@"follow_all"] ];
     self.farmTypes=[NSMutableSet setWithArray:@[@"like_all",@"love_all",@"haha_all",@"wow_all",@"sad_all",@"angry_all",@"follow_all"]];  // mac dinh = loai chay duoc (bo CMT 403 + Care #200)
     self.typeBtns=[NSMutableArray array];
-    UILabel *tHdr=[UILabel new]; tHdr.text=@"Loại tương tác farm (bấm để chọn):";
-    tHdr.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; tHdr.textColor=[UIColor colorWithWhite:0.33 alpha:1];
     NSMutableArray *typeRows=[NSMutableArray array]; NSMutableArray *cur=[NSMutableArray array];
     for (NSInteger i=0;i<(NSInteger)self.typeDefs.count;i++){
         NSArray *d=self.typeDefs[i]; BOOL on=[self.farmTypes containsObject:d[1]];
-        UIButton *tb=[self b:d[0] sel:@selector(toggleType:) color:(on?green:gray)];
-        tb.tag=i; tb.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+        UIButton *tb=[UIButton buttonWithType:UIButtonTypeSystem]; [tb setTitle:d[0] forState:0];
+        [tb setTitleColor:[UIColor whiteColor] forState:0]; tb.backgroundColor=on?green:gray;
+        tb.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; tb.layer.cornerRadius=8;
+        tb.titleLabel.adjustsFontSizeToFitWidth=YES; tb.titleLabel.minimumScaleFactor=0.6; tb.tag=i;
+        [tb addTarget:self action:@selector(toggleType:) forControlEvents:UIControlEventTouchUpInside];
+        [tb.heightAnchor constraintEqualToConstant:34].active=YES;
         [self.typeBtns addObject:tb]; [cur addObject:tb];
         if (cur.count==3){ [typeRows addObject:[self row:cur]]; cur=[NSMutableArray array]; }
     }
     if (cur.count) [typeRows addObject:[self row:cur]];
     self.cmtCountry=@"all";   // mac dinh lay CMT tat ca nuoc; bam nut doi theo quoc gia page
-    self.cmtBtn=[self b:[NSString stringWithFormat:@"🌍 CMT nước: %@",[self cmtName:self.cmtCountry]] sel:@selector(doCmtCountry) color:gray];
+    self.cmtBtn=[UIButton buttonWithType:UIButtonTypeSystem];
+    [self.cmtBtn setTitle:[NSString stringWithFormat:@"💬 CMT: %@",[self cmtName:self.cmtCountry]] forState:0];
+    [self.cmtBtn setTitleColor:[UIColor whiteColor] forState:0]; self.cmtBtn.backgroundColor=gray;
+    self.cmtBtn.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; self.cmtBtn.layer.cornerRadius=8;
+    self.cmtBtn.titleLabel.adjustsFontSizeToFitWidth=YES; self.cmtBtn.titleLabel.minimumScaleFactor=0.6;
+    [self.cmtBtn addTarget:self action:@selector(doCmtCountry) forControlEvents:UIControlEventTouchUpInside];
+    [self.cmtBtn.heightAnchor constraintEqualToConstant:34].active=YES;
+    [self.cmtBtn.widthAnchor constraintEqualToConstant:150].active=YES;
+    UILabel *tHdr=[UILabel new]; tHdr.text=@"Loại tương tác:";
+    tHdr.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; tHdr.textColor=[UIColor colorWithWhite:0.33 alpha:1];
+    UIStackView *tHead=[[UIStackView alloc] initWithArrangedSubviews:@[tHdr,[UIView new],self.cmtBtn]];
+    tHead.axis=UILayoutConstraintAxisHorizontal; tHead.alignment=UIStackViewAlignmentCenter; tHead.spacing=6;
 
     self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
     self.out.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
@@ -1524,9 +1538,8 @@ static void startKeepAlive(void){
     self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
     [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:230].active=YES;
 
-    NSMutableArray *vItems=[@[head,card,self.tokF,self.uidF,self.countF,drow,tHdr] mutableCopy];
+    NSMutableArray *vItems=[@[head,card,self.tokF,self.uidF,drow,tHead] mutableCopy];
     [vItems addObjectsFromArray:typeRows];
-    [vItems addObject:self.cmtBtn];
     [vItems addObjectsFromArray:@[r0,r1,self.out]];
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:vItems];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=9; v.translatesAutoresizingMaskIntoConstraints=NO;

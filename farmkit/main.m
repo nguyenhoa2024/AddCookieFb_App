@@ -462,6 +462,21 @@ static NSString *buildKCDump(void){
     NSData *jd=[NSJSONSerialization dataWithJSONObject:o options:0 error:nil];
     return jd?[[NSString alloc] initWithData:jd encoding:NSUTF8StringEncoding]:@"{}";
 }
+// /resolve?x=<link> -> resolve link (share/pfbid/profile/post...) ve id. Page NPE share link -> PROFILE uid cong khai
+// (vd /share/... -> 61597350982835). Logged-out (httpGetBody khong cookie). canonicalId chuan hoa bai group {owner}_{post}.
+static NSString *buildResolve(NSString *path){
+    NSString *x=@"";
+    NSRange q=[path rangeOfString:@"x="];
+    if (q.location!=NSNotFound){
+        x=[path substringFromIndex:q.location+2];
+        NSRange amp=[x rangeOfString:@"&"]; if (amp.location!=NSNotFound) x=[x substringToIndex:amp.location];
+        x=[x stringByRemovingPercentEncoding]?:x;
+    }
+    NSString *rid = x.length ? canonicalId(resolveObject(x)) : @"";
+    NSDictionary *o=@{ @"input":x?:@"", @"id":rid?:@"" };
+    NSData *jd=[NSJSONSerialization dataWithJSONObject:o options:0 error:nil];
+    return jd?[[NSString alloc] initWithData:jd encoding:NSUTF8StringEncoding]:@"{}";
+}
 static void sendResp(int fd, NSData *body){
     NSString *head=[NSString stringWithFormat:
         @"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: %lu\r\nConnection: close\r\n\r\n",
@@ -489,7 +504,7 @@ static void serverLoop(void){
                 NSString *req=[NSString stringWithUTF8String:buf]?:@"", *path=@"/";
                 NSRange a=[req rangeOfString:@" "];
                 if (a.location!=NSNotFound){ NSString *r=[req substringFromIndex:a.location+1]; NSRange b=[r rangeOfString:@" "]; if(b.location!=NSNotFound) path=[r substringToIndex:b.location]; }
-                NSString *js = [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
+                NSString *js = [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
                 sendResp(c,[js dataUsingEncoding:NSUTF8StringEncoding]);
             }
             close(c);

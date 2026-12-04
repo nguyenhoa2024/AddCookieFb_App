@@ -577,12 +577,17 @@ static NSString *casinoKWText(void){   // text hien trong editor: list user (neu
     NSString *u=[[NSUserDefaults standardUserDefaults] stringForKey:@"casino_kw"];
     return ([u isKindOfClass:[NSString class]] && [u stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length) ? u : casinoDefaultText();
 }
-// Chuan hoa flat: thuong hoa + d->d + bo dau + bo ky tu khong alnum -> 1 chuoi lien (bat "nổ hũ"/"n o h u"/"n.ổ.h.ũ").
-static NSString *casinoNorm(NSString *s){
-    NSString *low=[[s?:@"" lowercaseString] stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
-    NSMutableString *m=[[low decomposedStringWithCanonicalMapping] mutableCopy];
+// Gap ky tu ve dang thuong: NFKD (gap font/in dam 𝐍/Ｎ/ⓝ.. -> n, fullwidth, ligature) + thuong hoa + d->d + bo dau.
+// GIU ky tu (chua bo punctuation) de con check "t.me/". -> bo qua in dam / HOA thuong / dau het.
+static NSString *casinoFold(NSString *s){
+    NSMutableString *m=[[[s?:@"" decomposedStringWithCompatibilityMapping] lowercaseString] mutableCopy];
+    [m replaceOccurrencesOfString:@"đ" withString:@"d" options:0 range:NSMakeRange(0,m.length)];
     CFStringTransform((__bridge CFMutableStringRef)m, NULL, kCFStringTransformStripCombiningMarks, false);
-    return [[m componentsSeparatedByCharactersInSet:[[NSCharacterSet alphanumericCharacterSet] invertedSet]] componentsJoinedByString:@""];
+    return m;
+}
+// Flat de so khop keyword: fold xong bo moi ky tu khong alnum -> 1 chuoi lien ("nổ hũ"/"n o h u"/"𝐍𝐎̂̉𝐇𝐔̃" deu -> nohu).
+static NSString *casinoNorm(NSString *s){
+    return [[casinoFold(s) componentsSeparatedByCharactersInSet:[[NSCharacterSet alphanumericCharacterSet] invertedSet]] componentsJoinedByString:@""];
 }
 // Tu khoa (user/mac dinh) da chuan hoa. Cache theo chuoi raw -> sua trong app la cap nhat ngay, khong can build lai.
 static NSArray *casinoNormKW(void){
@@ -599,11 +604,9 @@ static NSArray *casinoNormKW(void){
 }
 static BOOL farmTextIsCasino(NSString *s){
     if (![s isKindOfClass:[NSString class]] || !s.length) return NO;
-    NSString *low=[[s lowercaseString] stringByReplacingOccurrencesOfString:@"đ" withString:@"d"];
-    if ([low rangeOfString:@"t.me/"].location!=NSNotFound) return YES;   // telegram luon chan (tu khoa flat khong giu dau /)
-    NSMutableString *m=[[low decomposedStringWithCanonicalMapping] mutableCopy];
-    CFStringTransform((__bridge CFMutableStringRef)m, NULL, kCFStringTransformStripCombiningMarks, false);
-    NSString *flat=[[m componentsSeparatedByCharactersInSet:[[NSCharacterSet alphanumericCharacterSet] invertedSet]] componentsJoinedByString:@""];
+    NSString *fold=casinoFold(s);                                        // da gap in dam/HOA thuong/dau
+    if ([fold rangeOfString:@"t.me/"].location!=NSNotFound) return YES;   // telegram luon chan (keyword flat khong giu dau /)
+    NSString *flat=[[fold componentsSeparatedByCharactersInSet:[[NSCharacterSet alphanumericCharacterSet] invertedSet]] componentsJoinedByString:@""];
     for (NSString *k in casinoNormKW()) if ([flat rangeOfString:k].location!=NSNotFound) return YES;
     return NO;
 }

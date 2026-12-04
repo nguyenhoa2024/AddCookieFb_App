@@ -382,13 +382,35 @@ static NSString *normFbDomain(NSString *s){
         s=[s stringByReplacingOccurrencesOfString:[@"://" stringByAppendingString:m] withString:@"://www.facebook.com"];
     return s;
 }
-static NSArray *sharePair(NSString *link){                 // -> @[owner,post] neu resolve ra composite, else nil
-    NSArray *p=[canonicalId(resolveObject(link)) componentsSeparatedByString:@"_"];
-    return (p.count==2 && [p[0] length] && [p[1] length]) ? p : nil;
+// Tao danh sach URL www ung vien (tot nhat -> fallback) de share theo LADDER. Build dung DANG theo loai doi tuong:
+//   group post -> /groups/{gid}/permalink/{post}/   | timeline post -> /{owner}/posts/{post} (+ permalink.php)
+//   reel -> /reel/{id}   video -> /watch/?v={id}     | photo -> /photo.php?fbid={id}
+// Shortlink (share/pfbid/fb.watch) tai LOGGED-OUT roi doc final+body de phan loai. KHONG BAO GIO reshare pfbid raw.
+static NSArray<NSString*> *shareCandidates(NSString *link){
+    NSString *x=[link stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!x.length) return @[];
+    BOOL shortLink=([x rangeOfString:@"/share/"].location!=NSNotFound)||([x rangeOfString:@"pfbid"].location!=NSNotFound)||([x rangeOfString:@"fb.watch"].location!=NSNotFound);
+    NSString *probe=x, *fin=nil;
+    if (shortLink){ NSString *b=httpGetBody(x,&fin); probe=[NSString stringWithFormat:@"%@\n%@\n%@",fin?:@"",b?:@"",x]; }
+    NSMutableArray *c=[NSMutableArray array];
+    void(^add)(NSString*)=^(NSString *u){ if (u.length && ![c containsObject:u]) [c addObject:u]; };
+    NSString *(^g)(NSString*)=^(NSString *pat){ return firstGroup(probe,pat); };
+    NSString *gid=g(@"/groups/([0-9]+)"), *gpost=g(@"/permalink/([0-9]+)")?:g(@"multi_permalinks=([0-9]+)");
+    if (gid && gpost) add([NSString stringWithFormat:@"https://www.facebook.com/groups/%@/permalink/%@/",gid,gpost]);
+    NSArray *p=[canonicalId(resolveObject(x)) componentsSeparatedByString:@"_"];   // timeline post {owner}_{post}
+    if (p.count==2 && [p[0] length] && [p[1] length]){
+        add([NSString stringWithFormat:@"https://www.facebook.com/%@/posts/%@",p[0],p[1]]);
+        add([NSString stringWithFormat:@"https://www.facebook.com/permalink.php?story_fbid=%@&id=%@",p[1],p[0]]);
+    }
+    NSString *reel=g(@"/reel/([0-9]+)"), *vid=g(@"[?&]v=([0-9]+)")?:g(@"/videos?/(?:[^/?]+/)?([0-9]+)"), *photo=g(@"fbid=([0-9]+)");
+    if (reel)  add([NSString stringWithFormat:@"https://www.facebook.com/reel/%@",reel]);
+    if (vid)   add([NSString stringWithFormat:@"https://www.facebook.com/watch/?v=%@",vid]);
+    if (photo) add([NSString stringWithFormat:@"https://www.facebook.com/photo.php?fbid=%@",photo]);
+    NSString *bare=g(@"\"top_level_post_id\":\"?([0-9]+)")?:g(@"\"post_id\":\"?([0-9]+)");
+    if (bare)  add([NSString stringWithFormat:@"https://www.facebook.com/%@",bare]);
+    if (!shortLink) add(normFbDomain(x));           // link thuong khong resolve duoc -> giu (shortlink thi bo, dung reshare raw)
+    return c;
 }
-static NSString *postsLink(NSArray *p){ return [NSString stringWithFormat:@"https://www.facebook.com/%@/posts/%@",p[0],p[1]]; }
-static NSString *permalinkLink(NSArray *p){ return [NSString stringWithFormat:@"https://www.facebook.com/permalink.php?story_fbid=%@&id=%@",p[1],p[0]]; }
-static NSString *canonShareLink(NSString *link){ NSArray *p=sharePair(link); return p?postsLink(p):normFbDomain(link); }
 
 // Doc bai VUA tao: co attachments (link card) / shared_story = SHARE DUOC (co link); khong co = RONG (acc/link bi chan).
 static BOOL postHasLink(NSString *pid, NSString **detailOut){
@@ -406,27 +428,22 @@ static NSString *postFeedLink(NSString *link, NSString *msg, NSString **pidOut){
 }
 static void deletePost(NSString *pid){ if (pid.length){ NSInteger c=0; fbCall(@"DELETE",pid,nil,&c); } }
 
-// Share + tu check CO LINK/RONG. Rong -> xoa post rong, retry dang /permalink.php 1 lan; van rong = acc/link BI CHAN.
+// Share + tu check CO LINK/RONG theo LADDER: thu lan luot tung dang URL ung vien, dang nao CO link preview -> GIU & dung;
+// dang nao RONG -> xoa post rong, thu dang ke tiep. Het dang van rong = acc/link BI CHAN.
 static NSString *shareAndCheck(NSString *link, NSString *msg){
-    NSArray *pair=sharePair(link);
-    NSString *clean=pair?postsLink(pair):normFbDomain(link);
-    NSString *note=[clean isEqualToString:link]?@"":[NSString stringWithFormat:@"link→ %@\n",clean];
-    NSString *pid=nil, *post1=postFeedLink(clean,msg,&pid);
-    if (!pid.length) return [NSString stringWithFormat:@"%@%@\n❌ không tạo được post",note,post1];
-    NSString *det1=nil;
-    if (postHasLink(pid,&det1))
-        return [NSString stringWithFormat:@"%@✅ SHARE OK — có link preview  post=%@\n%@\n%@",note,pid,post1,det1];
-    NSString *alt=pair?permalinkLink(pair):nil;                       // rong -> thu permalink 1 lan
-    if (alt.length && ![alt isEqualToString:clean]){
-        deletePost(pid);
-        NSString *pid2=nil, *post2=postFeedLink(alt,msg,&pid2), *det2=nil;
-        if (pid2.length && postHasLink(pid2,&det2))
-            return [NSString stringWithFormat:@"%@✅ SHARE OK (permalink)  post=%@\nalt→ %@\n%@\n%@",note,pid2,alt,post2,det2];
-        deletePost(pid2);
-        return [NSString stringWithFormat:@"%@❌ RỖNG — acc/link BỊ CHẶN (đã thử /posts + permalink, đã xoá post rỗng)\n%@",note,det1];
+    NSArray<NSString*> *cands=shareCandidates(link);
+    if (!cands.count) cands=@[normFbDomain(link)?:link];
+    NSMutableString *trail=[NSMutableString string]; NSString *lastDet=@"";
+    for (NSString *u in cands){
+        NSString *pid=nil, *post=postFeedLink(u,msg,&pid);
+        if (!pid.length){ [trail appendFormat:@"• %@ → lỗi tạo post\n",u]; lastDet=post; continue; }
+        NSString *det=nil;
+        if (postHasLink(pid,&det))
+            return [NSString stringWithFormat:@"✅ SHARE OK — có link preview\nlink→ %@\npost=%@\n%@\n%@",u,pid,post,det];
+        lastDet=det?:@""; deletePost(pid);
+        [trail appendFormat:@"• %@ → RỖNG (đã xoá)\n",u];
     }
-    deletePost(pid);
-    return [NSString stringWithFormat:@"%@❌ RỖNG — acc/link BỊ CHẶN (FB không scrape được, đã xoá post rỗng)\n%@",note,det1];
+    return [NSString stringWithFormat:@"❌ RỖNG mọi dạng link — acc/link BỊ CHẶN\n%@%@",trail,lastDet];
 }
 
 // Tai anh tu URL bang CHINH app (device-side) -> NSData. Chay ca URL LAN 192.168.* (device trong mang LAN)

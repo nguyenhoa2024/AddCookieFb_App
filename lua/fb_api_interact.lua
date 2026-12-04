@@ -206,6 +206,21 @@ local function _call(method, path, params, _retried)
 end
 M.call = _call
 
+-- Goi API bang token CHI DINH (vd PAGE token), KHONG dung token user global, KHONG retry 190.
+local function _call_tok(tok, method, path, params)
+  if type(tok) ~= "string" or #tok < 20 then return { raw = "no_token" } end
+  _delay()
+  local url, hdr = HOST .. path, _headers(tok)
+  local body = params and _form(params) or ""
+  local code, rbody
+  if method == "POST" then code, rbody = _hpost(url, hdr, body)
+  else
+    if body ~= "" then url = url .. "?" .. body end
+    if method == "DELETE" then code, rbody = _hdelete(url, hdr) else code, rbody = _hget(url, hdr) end
+  end
+  return _parse(rbody), code
+end
+
 function M.comment(obj, msg) return _call("POST", "/"..obj.."/comments", { message = msg, format = "json", locale = _locale() }) end
 function M.reply(cmt, msg)   return _call("POST", "/"..cmt.."/comments", { message = msg, format = "json", locale = _locale() }) end
 function M.like(obj)         return _call("POST", "/"..obj.."/likes",     { format = "json" }) end
@@ -249,6 +264,24 @@ function M.resolve_group(x)
   end
   return nil
 end
+-- Resolve link PAGE -> PROFILE uid cong khai (NPE: id profile KHAC id admin /me/accounts; Graph KHONG tra id nay).
+--   Nhan: id so / share link (/share/xxx) / vanity / profile.php / facebook.com/<id> / fb://profile.
+--   share|vanity: GET logged-out -> fb://profile/<id> (al:ios) hoac og:url/canonical facebook.com/<id>. (LIVE 2026-12-04: /share -> 61597350982835)
+function M.resolve_page(x)
+  if type(x) ~= "string" then return nil end
+  x = x:gsub("%s+", "")
+  if x == "" then return nil end
+  if x:match("^%d+$") then return x end
+  local id = x:match("fb://profile/(%d+)") or x:match("profile%.php%?id=(%d+)") or x:match("facebook%.com/(%d+)")
+  if id then return id end
+  local code, body = _hget(x, { ["User-Agent"] = BROWSER_UA })
+  if code == 200 and type(body) == "string" then
+    return body:match("fb://profile/(%d+)")
+      or body:match('og:url"%s*content="https?://[^"]-/(%d+)')
+      or body:match('canonical"%s*href="https?://[^"]-/(%d+)')
+  end
+  return nil
+end
 -- Vao nhom: POST /{gid}/members member=<uid> -> true (LIVE 2026-12-03).
 --   group MO -> vao luon; group CAN DUYET -> true = da gui yeu cau (pending admin), /me/groups chua hien.
 --   gid: id so / link web / link phone / share link / vanity -> tu resolve ve id so (M.resolve_group).
@@ -265,6 +298,39 @@ function M.leave_group(gid, uid)
   uid = uid or M.uid()
   if not uid then return { error = { message = "no_uid", type = "FBAPI" } } end
   return _call("DELETE", "/" .. g .. "/members/" .. uid, nil)
+end
+
+-- ===== PAGE: quan ly + CHIA SE QUAN TRI VIEN cho uid khac (bypass GUI, qua Graph) =====
+-- Danh sach page minh quan ly: {id,name,category,access_token}. CAN prefix /v19.0 (khong version -> (#12)).
+function M.pages()
+  local r = _call("GET", "/v19.0/me/accounts", { fields = "id,name,category,access_token", limit = "100" })
+  return (type(r) == "table" and type(r.data) == "table") and r.data or nil
+end
+local function _page_tok(page_id)
+  local ps = M.pages()
+  if type(ps) == "table" then for _, p in ipairs(ps) do if tostring(p.id) == tostring(page_id) then return p.access_token, p end end end
+  return nil
+end
+-- Xem role hien tai cua page (DOC, an toan). roles (page co dien) -> rong thi thu assigned_users (NPE).
+function M.page_roles(page_id)
+  local tok = _page_tok(page_id); if not tok then return { raw = "no_page_token" } end
+  local r = _call_tok(tok, "GET", "/v19.0/" .. page_id .. "/roles", { fields = "id,name,tasks" })
+  if type(r) == "table" and type(r.data) == "table" and r.data[1] then return r end
+  return _call_tok(tok, "GET", "/v19.0/" .. page_id .. "/assigned_users", { fields = "id,name,tasks" })
+end
+-- Them QUAN TRI VIEN cho uid khac: POST /{page}/roles user=<uid> role=MANAGER(admin).
+--   CHI chay page CO DIEN. Page New Pages Experience ("Profile Plus", tasks PROFILE_PLUS_*) -> POST /roles tra
+--   code 100 "Unsupported post request", /assigned_users tra (#10) => open Graph KHONG them admin NPE duoc
+--   (du token FULL_CONTROL). Phai dung GraphQL mutation private (doc_id) -> capture frida tren may jb [[fb-story-interact-graphql-docid]].
+--   role: MANAGER | CONTENT_CREATOR | MODERATOR | ADVERTISER | INSIGHTS_ANALYST. Nguoi nhan phai CHAP NHAN loi moi.
+function M.page_add_admin(page_id, uid, role)
+  local tok = _page_tok(page_id); if not tok then return { raw = "no_page_token" } end
+  return (_call_tok(tok, "POST", "/v19.0/" .. page_id .. "/roles", { user = tostring(uid), role = string.upper(role or "MANAGER") }))
+end
+-- Go role cua uid khoi page.
+function M.page_remove_admin(page_id, uid)
+  local tok = _page_tok(page_id); if not tok then return { raw = "no_page_token" } end
+  return (_call_tok(tok, "DELETE", "/v19.0/" .. page_id .. "/roles", { user = tostring(uid) }))
 end
 
 -- ===== REPLY / REACT COMMENT (cung endpoint, truyen comment id) =====

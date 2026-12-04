@@ -1742,6 +1742,10 @@ static void startKeepAlive(void){
     self.casinoTV.backgroundColor=[UIColor colorWithWhite:0.06 alpha:1]; self.casinoTV.textColor=[UIColor whiteColor];
     self.casinoTV.autocapitalizationType=UITextAutocapitalizationTypeNone; self.casinoTV.autocorrectionType=UITextAutocorrectionTypeNo;
     self.casinoTV.layer.cornerRadius=10; self.casinoTV.keyboardDismissMode=UIScrollViewKeyboardDismissModeInteractive;
+    UIToolbar *kbBar=[[UIToolbar alloc] initWithFrame:CGRectMake(0,0,10,44)]; kbBar.barStyle=UIBarStyleBlack;   // nut Xong tren ban phim de dong
+    [kbBar setItems:@[ [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil],
+                       [[UIBarButtonItem alloc] initWithTitle:@"Xong ⌨️" style:UIBarButtonItemStyleDone target:self action:@selector(casinoKbDone)] ]];
+    self.casinoTV.inputAccessoryView=kbBar;
     UIColor *green=[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1], *gray=[UIColor colorWithWhite:0.45 alpha:1];
     UIStackView *btns=[self row:@[ [self b:@"💾 Lưu" sel:@selector(doSaveCasino) color:green],
                                    [self b:@"↺ Mặc định" sel:@selector(doResetCasino) color:gray],
@@ -1762,6 +1766,7 @@ static void startKeepAlive(void){
     vc.modalPresentationStyle=UIModalPresentationFormSheet;
     [self presentViewController:vc animated:YES completion:nil];
 }
+- (void)casinoKbDone{ [self.casinoTV resignFirstResponder]; }
 - (void)doSaveCasino{ setCasinoKW(self.casinoTV.text); (void)casinoNormKW(); [self toast:@"✅ Đã lưu từ khoá casino"]; [self dismissViewControllerAnimated:YES completion:nil]; }
 - (void)doResetCasino{ self.casinoTV.text=casinoDefaultText(); [self toast:@"↺ Nạp danh sách mặc định (bấm Lưu để áp dụng)"]; }
 - (void)doCloseCasino{ [self dismissViewControllerAnimated:YES completion:nil]; }

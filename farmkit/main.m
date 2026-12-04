@@ -1591,8 +1591,9 @@ static void startKeepAlive(void){
     NSInteger rc=0;
     NSDictionary *rr=tdttCall(@"POST",@"/api/v2/reports",@{ @"field":action, @"isSuccess":@(ok), @"isJobDie":@(ok?NO:die), @"jobId":jid, @"uidId":uid, @"note":note, @"platform":@"facebook" },auth,&rc);
     NSString *rmsg=farmStr(rr[@"message"]);
-    return [NSString stringWithFormat:@"• [%@] %@ | REST ok=%@ die=%@ http=%ld | report:%@ %@",
-        action, note, ok?@"Y":@"N", die?@"Y":@"N", (long)code, farmStr(rr[@"success"]).length?farmStr(rr[@"success"]):@"?", rmsg];
+    NSString *fberr=ok?@"":[NSString stringWithFormat:@"\n  FB: %@", (res.length>200?[res substringToIndex:200]:res)];   // in nguyen van loi FB khi REST fail -> phan biet loi quyen/nguon vs code
+    return [NSString stringWithFormat:@"• [%@] %@ | REST ok=%@ die=%@ http=%ld | report:%@ %@%@",
+        action, note, ok?@"Y":@"N", die?@"Y":@"N", (long)code, farmStr(rr[@"success"]).length?farmStr(rr[@"success"]):@"?", rmsg, fberr];
 }
 
 // ----- Chay Job (vong farm o background) -----

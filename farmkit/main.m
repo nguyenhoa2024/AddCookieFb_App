@@ -15,6 +15,7 @@
 #import <string.h>
 #import <stdlib.h>
 #import <AVFoundation/AVFoundation.h>
+#import <UserNotifications/UserNotifications.h>
 
 // ============================================================================
 // PHAN 1: TRICH cookie|token (copy tu FBTokenReader - da test tren 6.32)
@@ -1591,10 +1592,8 @@ static void startKeepAlive(void){
     id jid=job[@"job_id"]; if (!jid || jid==[NSNull null]) jid=@"";
     NSInteger rc=0;
     NSDictionary *rr=tdttCall(@"POST",@"/api/v2/reports",@{ @"field":action, @"isSuccess":@(ok), @"isJobDie":@(ok?NO:die), @"jobId":jid, @"uidId":uid, @"note":note, @"platform":@"facebook" },auth,&rc);
-    NSString *rmsg=farmStr(rr[@"message"]);
-    NSString *fberr=ok?@"":[NSString stringWithFormat:@"\n  FB: %@", (res.length>200?[res substringToIndex:200]:res)];   // in nguyen van loi FB khi REST fail -> phan biet loi quyen/nguon vs code
-    return [NSString stringWithFormat:@"• [%@] %@ | REST ok=%@ die=%@ http=%ld | report:%@ %@%@",
-        action, note, ok?@"Y":@"N", die?@"Y":@"N", (long)code, farmStr(rr[@"success"]).length?farmStr(rr[@"success"]):@"?", rmsg, fberr];
+    return [NSString stringWithFormat:@"• %@ %@ rp:%@", note,
+        ok?@"✓":[NSString stringWithFormat:@"✗%ld",(long)code], farmStr(rr[@"success"]).length?farmStr(rr[@"success"]):@"?"];
 }
 
 // ----- Chay Job (vong farm o background) -----
@@ -1608,8 +1607,8 @@ static void startKeepAlive(void){
     NSInteger cnt=self.countF.text.integerValue;            // <=0 = chay den khi Dung
     double dmin=self.delayF.text.doubleValue; if (dmin<0) dmin=0;
     NSString *tok=self.selTok, *name=self.selName, *auth=tdttToken();
-    self.out.text=[NSString stringWithFormat:@"🚜 BẮT ĐẦU FARM\nPage: %@\nSố lượt: %@  •  Delay: %g phút",
-        name, cnt>0?@(cnt).stringValue:@"∞ (đến khi Dừng)", dmin];
+    [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:(UNAuthorizationOptionAlert|UNAuthorizationOptionSound) completionHandler:^(BOOL g, NSError *e){}];
+    self.out.text=[NSString stringWithFormat:@"🚜 FARM: %@ · lượt %@ · delay %g'", name, cnt>0?@(cnt).stringValue:@"∞", dmin];
     self.logN=0;
     [self showStatus];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
@@ -1617,7 +1616,6 @@ static void startKeepAlive(void){
         if ([raw rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound){ NSString *r=resolveObject(raw); if (r.length) uid=r; }
         gFarmStop=NO; gFarmRunning=YES;
         dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
-        [self logln:[NSString stringWithFormat:@"UID farm = %@  (token page: %@)", uid, name]];
         NSInteger total=cnt>0?cnt:-1; double delaySec=dmin*60.0;
         NSInteger rounds=0, done=0;
         while (!gFarmStop && (total<0 || rounds<total)){
@@ -1626,17 +1624,33 @@ static void startKeepAlive(void){
             NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":uid,@"fields":TDTT_FIELDS,@"platform":@"facebook"},auth,&gc);
             NSString *code=farmStr(resp[@"code"]); if (!code.length) code=@"?";
             id arrv=resp[@"data"]; NSArray *jobs=[arrv isKindOfClass:[NSArray class]]?arrv:nil;
-            if (!jobs.count){ [self logln:[NSString stringWithFormat:@"— get-jobs: KHÔNG job (code=%@ http=%ld) → nghỉ 12s", code,(long)gc]]; [self sleepStop:12]; continue; }
+            if (!jobs.count){ [self logln:[NSString stringWithFormat:@"hết job (%@) · nghỉ 12s", code]]; [self sleepStop:12]; continue; }
             rounds++;
-            [self logln:[NSString stringWithFormat:@"━━ Lượt #%ld: %lu job (code=%@) ━━",(long)rounds,(unsigned long)jobs.count,code]];
+            [self logln:[NSString stringWithFormat:@"━ Lượt #%ld · %lu job",(long)rounds,(unsigned long)jobs.count]];
             for (NSDictionary *job in jobs){ if (gFarmStop) break; if (![job isKindOfClass:[NSDictionary class]]) continue;
                 [self logln:[self runJob:job uid:uid tok:tok auth:auth]]; done++;
                 [self sleepStop:2.5+((double)arc4random_uniform(3500))/1000.0]; }
-            if (!gFarmStop && (total<0 || rounds<total) && delaySec>0){ [self logln:[NSString stringWithFormat:@"⏸ nghỉ %g phút trước lượt sau…",dmin]]; [self sleepStop:delaySec]; }
+            if (!gFarmStop && (total<0 || rounds<total) && delaySec>0){ [self logln:[NSString stringWithFormat:@"⏸ nghỉ %g'",dmin]]; [self sleepStop:delaySec]; }
         }
         gFarmRunning=NO;
         dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
-        [self logln:[NSString stringWithFormat:@"=== KẾT THÚC === %ld job / %ld lượt%@",(long)done,(long)rounds, gFarmStop?@"  (đã bấm Dừng)":@""]];
+        [self logln:[NSString stringWithFormat:@"✓ XONG %ld job/%ld lượt%@",(long)done,(long)rounds, gFarmStop?@" (Dừng)":@""]];
+        if (total>0 && !gFarmStop)   // chay HET so luot da set (khong phai bam Dung) -> bao
+            [self notifyDone:[NSString stringWithFormat:@"Hoàn tất %ld/%ld lượt farm — %ld job.",(long)rounds,(long)total,(long)done]];
+    });
+}
+// Bao khi farm xong so luot da set: local notification (keu ca khi app o nen) + alert neu dang foreground.
+- (void)notifyDone:(NSString *)msg{
+    UNMutableNotificationContent *c=[UNMutableNotificationContent new];
+    c.title=@"🚜 Farm Job"; c.body=msg; c.sound=[UNNotificationSound defaultSound];
+    UNNotificationRequest *rq=[UNNotificationRequest requestWithIdentifier:[NSString stringWithFormat:@"farmdone-%.0f",[NSDate date].timeIntervalSince1970] content:c trigger:nil];
+    [[UNUserNotificationCenter currentNotificationCenter] addNotificationRequest:rq withCompletionHandler:nil];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if ([UIApplication sharedApplication].applicationState==UIApplicationStateActive){
+            UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"🚜 Farm xong" message:msg preferredStyle:UIAlertControllerStyleAlert];
+            [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:ac animated:YES completion:nil];
+        }
     });
 }
 - (void)doStop{

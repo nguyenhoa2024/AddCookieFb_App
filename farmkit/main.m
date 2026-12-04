@@ -799,8 +799,11 @@ static void startKeepAlive(void){
         [v.trailingAnchor constraintEqualToAnchor:cg.trailingAnchor constant:-10],
         [v.widthAnchor constraintEqualToAnchor:fg.widthAnchor constant:-20],
     ]];
+    UITapGestureRecognizer *kb=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissKb)];
+    kb.cancelsTouchesInView=NO; [self.view addGestureRecognizer:kb];   // tap ra ngoai = tat ban phim
     [self doRefresh];
 }
+- (void)dismissKb{ [self.view endEditing:YES]; }
 // nut chip nho (toolbar log)
 - (UIButton *)chip:(NSString *)t sel:(SEL)s{
     UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];
@@ -1197,6 +1200,8 @@ static void startKeepAlive(void){
         [v.widthAnchor constraintEqualToAnchor:fg.widthAnchor constant:-20] ]];
     [self showStatus];
     self.out.text=@"Bấm '🔄 Tải danh sách Page' để lấy các page acc đang quản trị.\nSau đó mọi thao tác sẽ dùng PAGE TOKEN (đăng với tư cách page).";
+    UITapGestureRecognizer *kb=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissKb)];
+    kb.cancelsTouchesInView=NO; [self.view addGestureRecognizer:kb];   // tap ra ngoai = tat ban phim
 }
 - (void)toast:(NSString *)m{
     UILabel *l=[UILabel new]; l.text=m; l.textColor=[UIColor whiteColor]; l.numberOfLines=0;
@@ -1220,6 +1225,7 @@ static void startKeepAlive(void){
     }
 }
 - (void)doClose{ gActToken=gToken; gActLabel=@"Acc chính"; [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)dismissKb{ [self.view endEditing:YES]; }
 
 // Lấy danh sách page bằng ACC token
 - (void)doLoad{
@@ -1380,6 +1386,7 @@ static void startKeepAlive(void){
     s.axis=UILayoutConstraintAxisHorizontal; s.distribution=UIStackViewDistributionFillEqually; s.spacing=6; return s; }
 - (BOOL)textFieldShouldReturn:(UITextField *)tf{ [tf resignFirstResponder]; return YES; }
 - (NSString *)trim:(NSString *)s{ return [(s?:@"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]; }
+- (void)dismissKb{ [self.view endEditing:YES]; }
 
 - (void)viewDidLoad{
     [super viewDidLoad];
@@ -1450,6 +1457,8 @@ static void startKeepAlive(void){
         [v.widthAnchor constraintEqualToAnchor:fg.widthAnchor constant:-20] ]];
     [self showStatus];
     self.out.text=@"1) Dán TDTT token — TỰ LƯU ngay khi gõ (mở lại không hỏi).\n2) '⚙️ Cấu hình UID' — tự lấy MỌI page trên máy + đăng ký (lần đầu / qua 24h).\n3) '📄 Chọn Page farm' → '▶️ Chạy Job'.  Farm dùng PAGE TOKEN.";
+    UITapGestureRecognizer *kb=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissKb)];
+    kb.cancelsTouchesInView=NO; [self.view addGestureRecognizer:kb];   // tap ra ngoai = tat ban phim
 }
 - (void)toast:(NSString *)m{
     UILabel *l=[UILabel new]; l.text=m; l.textColor=[UIColor whiteColor]; l.numberOfLines=0;

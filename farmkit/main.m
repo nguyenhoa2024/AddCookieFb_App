@@ -663,6 +663,7 @@ static void startKeepAlive(void){
 @property(strong) NSMutableArray *typeBtns;                      // nut chip de doi mau khi toggle
 @property(strong) UIButton *cmtBtn;                              // nut chon quoc gia CMT
 @property(copy)   NSString *cmtCountry;                          // vn|all|thailand|us -> suffix field commentfb
+@property(copy)   NSString *curFarmPage;                         // ten page dang farm (hien khi xoay page)
 @end
 @implementation VC
 - (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
@@ -1407,6 +1408,7 @@ static void startKeepAlive(void){
     [self.rotBtn setTitle:(self.rotatePages?@"🔄 Xoay page: BẬT":@"🔄 Xoay page: TẮT") forState:0];
     self.rotBtn.backgroundColor=self.rotatePages?[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1]:[UIColor colorWithWhite:0.45 alpha:1];
     [self toast:self.rotatePages?@"Xoay vòng TẤT CẢ page trên máy (theo admin id) sau mỗi lượt":@"Tắt xoay — chỉ farm page đang chọn"];
+    [self showStatus];
 }
 - (void)toggleType:(UIButton *)b{
     if (b.tag<0 || b.tag>=(NSInteger)self.typeDefs.count) return;
@@ -1577,7 +1579,10 @@ static void startKeepAlive(void){
 }
 - (void)showStatus{
     NSString *tk=tdttToken();
-    NSString *pg=self.selTok.length?[NSString stringWithFormat:@"🟢 %@ (id=%@, token %lu)",self.selName,self.selId,(unsigned long)self.selTok.length]:@"⚪️ chưa chọn";
+    NSString *pg;
+    if (gFarmRunning && self.curFarmPage.length) pg=[NSString stringWithFormat:@"🔄 %@",self.curFarmPage];   // dang farm (xoay page) -> hien page hien tai + so page
+    else if (self.rotatePages && self.pages.count) pg=[NSString stringWithFormat:@"🔄 xoay %lu page",(unsigned long)self.pages.count];
+    else pg=self.selTok.length?[NSString stringWithFormat:@"🟢 %@ (id=%@, token %lu)",self.selName,self.selId,(unsigned long)self.selTok.length]:@"⚪️ chưa chọn";
     self.status.text=[NSString stringWithFormat:@"TDTT token: %@  •  %@\nPage farm: %@",
         tk.length?[NSString stringWithFormat:@"%lu ký tự",(unsigned long)tk.length]:@"(chưa nhập)",
         gFarmRunning?@"▶️ ĐANG FARM":@"⏹ dừng", pg];
@@ -1742,9 +1747,13 @@ static void startKeepAlive(void){
         dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
         NSInteger total=cnt>0?cnt:-1; double delaySec=delaySecs;
         NSInteger rounds=0, done=0; NSUInteger pidx=0;
+        self.curFarmPage=nil;
         while (!gFarmStop && (total<0 || rounds<total)){
             NSString *tok,*name,*uid;
-            if (rot){ NSDictionary *p=pages[pidx%pages.count]; tok=p[@"access_token"]; name=p[@"name"]?:@"?"; uid=farmStr(p[@"id"]); }
+            if (rot){ NSDictionary *p=pages[pidx%pages.count]; tok=p[@"access_token"]; name=p[@"name"]?:@"?"; uid=farmStr(p[@"id"]);
+                self.curFarmPage=[NSString stringWithFormat:@"%@ (%lu/%lu page)",name,(unsigned long)(pidx%pages.count)+1,(unsigned long)pages.count];
+                dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });   // cap nhat ten + so page dang farm
+            }
             else { tok=sTok; name=sName; uid=sUid; }
             gActToken=tok;
             NSInteger gc=0;

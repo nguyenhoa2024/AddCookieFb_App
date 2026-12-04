@@ -752,12 +752,9 @@ static void startKeepAlive(void){
         [self btn:@"☁️ Upload AVT" sel:@selector(doUploadAvt) color:green],
     ]];
     UIStackView *acts4=[self row:@[
-        [self btn:@"📄 Trang Page" sel:@selector(doPages) color:teal],
+        [self btn:@"🗂 Trang: Page / Farm ⌄" sel:@selector(doOpenPage) color:teal],
         [self btn:@"📖 API mẫu" sel:@selector(doSamples) color:orange],
         [self btn:@"</> GET custom" sel:@selector(doCustomGet) color:gray],
-    ]];
-    UIStackView *acts5=[self row:@[
-        [self btn:@"🚜 FARM JOB (Trao Đổi Tương Tác)" sel:@selector(doFarm) color:fbblue],
     ]];
     // thanh công cụ log
     UILabel *logtt=[self hdr:@"⬛ Log · Kết quả"];
@@ -776,7 +773,7 @@ static void startKeepAlive(void){
     // Tất cả nội dung nằm trong 1 stack dọc, bọc UIScrollView => màn nhỏ (SE/6S) cuộn được,
     // thanh Token/Cookie luôn hiện (không bị Auto Layout ép khuất khi tràn màn).
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[
-        head, card, tokRow, self.objField, self.textField, rhead, reacts, ahead, acts1, acts2, acts3, acts4, acts5, logbar, self.out ]];
+        head, card, tokRow, self.objField, self.textField, rhead, reacts, ahead, acts1, acts2, acts3, acts4, logbar, self.out ]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=8;
     v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
@@ -883,6 +880,17 @@ static void startKeepAlive(void){
     [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
     ac.popoverPresentationController.sourceView=self.view;
     ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width-60,180,1,1);
+    [self presentViewController:ac animated:YES completion:nil];
+}
+// 1 nút -> menu chọn Trang Page hoặc Trang Farm Job
+- (void)doOpenPage{
+    [self.view endEditing:YES];
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Mở trang" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [ac addAction:[UIAlertAction actionWithTitle:@"📄 Quản lý Page" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self doPages]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"🚜 Farm Job (Trao Đổi Tương Tác)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self doFarm]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    ac.popoverPresentationController.sourceView=self.view;
+    ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2, self.view.bounds.size.height-80, 1, 1);
     [self presentViewController:ac animated:YES completion:nil];
 }
 // mở UI riêng cho PAGE

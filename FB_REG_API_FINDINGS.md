@@ -199,6 +199,18 @@ attestKey DONE attestation len≈5400  err=(null)      ← THÀNH CÔNG, không 
 - Có **`receipt`** → FB POST lên `data.appattest.apple.com` để verify + **lấy risk metric + đếm số key/attestation
   per PHẦN CỨNG**. Đây là kênh Apple-side chấm uy tín thiết bị.
 
+**Nối chain bằng chứng cứ cleartext (drive reg full tới create.account.async → màn OTP = THÀNH CÔNG trên roothide):**
+- Trong reg, App Attest chỉ gọi **`attestKey` MỘT lần ở đầu** (landing/`client_registration`) — **KHÔNG có `generateAssertion`**
+  (assertion chỉ dùng cho call SAU khi server FB đã nhận key; reg là lần đầu nên chỉ attest).
+- JSON reg mang **`client_known_key_hash` = keyId App Attest** (`SHA256(SE pubkey)`), xuất hiện **9×** cleartext →
+  FB **bind account vào SE key** qua field này.
+- **Attestation object 5400B KHÔNG nằm trong JSON** (grep base64 `o2NmbXQ` = 0) → upload qua **Tigon binary**
+  (ngoài tầm hook `NSJSONSerialization`); JSON chỉ lộ keyId.
+- **`aac` là tín hiệu RIÊNG, không phải attestation**: chỉ ~227B (attestation 5400B), prefix cố định **`Q7jiDQ`** +
+  payload đổi; nằm cạnh `"cloud_trust_token":null` + `"is_from_logged_out"`. → **App Attest (phần cứng) và `aac`
+  (server-issued software) là HAI cổng anti-abuse ĐỘC LẬP**, cùng gate `create.account.async`.
+- Reg qua được tới OTP = **cả 2 cổng PASS trên máy roothide** (hardware attest production success + aac hợp lệ).
+
 **Đối chiếu nhiều lần wipe:** `isSupported` luôn YES, attestKey luôn OK; **mỗi wipe → keyId MỚI hoàn toàn**
 (SE key tái tạo). FB lưu cờ `AppAttestationStorageReinstallationFlagKey = {"reinstallationFlagValue":true}`
 trong Documents = tell "key vừa reset do wipe/reinstall".

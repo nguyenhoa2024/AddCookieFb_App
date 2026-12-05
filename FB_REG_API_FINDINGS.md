@@ -1,0 +1,136 @@
+# FB Registration API — Những gì FB thu thập lúc reg account (iOS)
+
+> Nghiên cứu/bắt request thật trên máy 5.21 (iPhone 6s, iOS 15.6, roothide), 2026-12-05.
+> Tool: tweak **`regsniff/`** (hook `NSJSONSerialization`). Doc này để tra lại, **không chứa secret**
+> (token/session/mật khẩu/API key đã redact thành format mẫu).
+
+---
+
+## 1. Cách bắt (bypass TLS-pin + RASP)
+
+FB gửi Graph qua **Tigon/QUIC + cert-pinning + RASP** → MITM/proxy vô dụng, hook NSURLSession hay hụt
+(FB không dùng NSURLSession cho Graph). Điểm chặn đáng tin: **`NSJSONSerialization`** — param reg bị
+serialize ra JSON **trước khi mã hoá/vào Tigon**. Hook Foundation (framework hệ thống) nên **không đụng
+code RASP của FB** (an toàn, đã proven ở đợt reshare).
+
+- Tweak: `regsniff/Tweak.xm` — hook `+dataWithJSONObject:` (REQ) + `+JSONObjectWithData:` (RESP),
+  lọc keyword reg, ghi `<FB data container>/Documents/fb_reg_capture.log`.
+- Build: workflow `.github/workflows/regsniff.yml` → release tag `regsniff` (dylib + plist + deb).
+- Cài (roothide/jb): scp `FBRegSniff.dylib` + `FBRegSniff.plist` vào `/var/jb/usr/lib/TweakInject/` → relaunch FB.
+- Đọc log: tìm FB data container (`/var/mobile/Containers/Data/Application/<UUID>` có
+  `com.facebook.Facebook` trong `.com.apple.mobile_container_manager.metadata.plist`), file `Documents/fb_reg_capture.log`.
+- Hạn chế: **không** bắt được HTTP header (User-Agent, x-fb-*) vì đi qua Tigon, không qua NSJSONSerialization.
+
+---
+
+## 2. Luồng reg = Bloks CAA (server-driven UI)
+
+Mỗi màn là 1 app id `com.bloks.www.bloks.caa.reg.<screen>`. Thứ tự:
+
+```
+landing_screen → name_fb → birthday / age → contactpoint_email | contactpoint_phone
+→ password → tos → create.account.async → confirmation (OTP) → confirmed
+```
+
+1 lượt reg ~**1200+** call `NSJSONSerialization`. FB mang theo 1 **reg state struct** điền dần:
+`did_use_age, os_shared_age_range, gender/use_custom_gender/custom_gender, encrypted_password,
+username, device_id, ig4a_qe_device_id (ID Instagram — cross-app!), family_device_id, contactpoint,
+cloud_trust_token, caa_core_data_encrypted`.
+
+Lifecycle đăng ký thiết bị trước khi tạo acc (`pigeon_reserved_keyword_module`):
+`AttributionGenerator → client_registration_initiated → _request_sent → _response_received → _token_obtained`.
+
+---
+
+## 3. Ba tầng dữ liệu FB thu
+
+### Tầng 1 — Device fingerprint (cleartext) — VietSpoof che được
+| Field | Ghi chú |
+|---|---|
+| `network_bssid` | **MAC router WiFi** (vd `xx:xx:xx:xx:xx:xx`) — lộ thô, nhạy nhất |
+| `family_device_id` | UUID bền, chung FB/IG/Messenger |
+| `device_id` / `reg_instance` | UUID thiết bị (reg_instance = device_id) |
+| `ig4a_qe_device_id` | device_id Instagram (cross-app) |
+| `advertiser_id` | IDFA (UUID) |
+| `cloud_trust_token` | 2 UUID nối |
+| `machine_id` | `null` → server gán sau khi tạo acc |
+| `waterfall_id`, `registration_flow_id`, `rl_client_session_id`, `impression_id`, `logging_id` | tracking phễu |
+| `age_range`, `youth_regulation_enabled`, `regulation_jurisdiction` (vd `VN`) | tuổi/pháp lý |
+
+**`caa_core_data_encrypted`** = blob mã hoá ~1KB (bắt đầu `AXiG...`): gói fingerprint SÂU
+(model/iOS/carrier/locale/IDFV/ad-id...) mã hoá client-side → **không đọc cleartext**. Vì vậy
+model/carrier/IDFV không lộ thô.
+
+**Verify VietSpoof `/wipe` xoay SẠCH mọi ID cleartext** (so 2 lượt reg liên tiếp): `network_bssid`,
+`family_device_id`, `device_id`, `advertiser_id`, `cloud_trust_token` **đổi hết**. Spoof phủ đúng phần thô.
+
+### Tầng 2 — Integrity / device-reuse
+- `"jailbroken": false` — FB CÓ hỏi cờ JB; máy roothide báo **false** (JB giấu được) ✅
+- `"nta_candidates": []` + uid acc reg trước **0 lần** trong log sau wipe → FB thấy máy **không có acc cũ**
+  (NTA = one-tap/stored accounts). Wipe **cắt device-reuse detection** → "máy trinh".
+- `safetynet_token`, `caa_play_integrity_attestation_result` = **null** (attestation Android, không áp iOS).
+- iOS chỉ có beacon `ios_app_attestation_sdk_logging` + marker `integrity_context` (QPL); token attest
+  THẬT không ở cleartext (blob/header Tigon).
+
+### Tầng 3 — Behavioral event stream (⚠️ VietSpoof KHÔNG che được — mặt trận chống automation)
+FB bắn `caa_acquisition_client_fb_event` cho MỌI micro-bước; `acquisition_client_params.state` =
+breadcrumb + `time` (ms) + `time_spent_bit_array` (dwell) + `interactions_since_cold_start`:
+
+```
+registration_start
+→ name_start → name_fname_focused → name_interaction_first_name
+→ name_lname_focused → name_interaction_last_name → name_acquired → name_next
+→ birthday_interaction (×N)                     ← SỐ LẦN = số lần tap bánh xe
+→ phone_start → phone_focused → phone_switch_to_email
+→ email_start → email_domain_pills_impression → email_focused → email_interaction → email_acquired
+→ password_start → password_focused → password_acquired → password_saving_opt_in → password_next
+→ tos_start → tos_accepted
+→ create_attempt → create_success
+→ confirmation_start → confirmation_send_to_email_success
+```
++ `on_appear` / `on_disappear` mỗi màn.
+
+**Tell automation bắt được:**
+- `birthday_interaction` log **đúng số lần tap** bánh xe năm (8 tap = 8 event). Người thật **vuốt** 1 phát.
+  → né: **vuốt wheel** thay vì tap nhiều lần.
+- `email_prefilled: 0` = gõ tay (OK, không autofill).
+- Tổng thời gian reg = span `time` (lượt test 202s — human-plausible nhờ chờ OTP).
+- `contact_permissions_not_granted_before_reg/phone/email` — FB log việc từ chối quyền danh bạ.
+- Keystroke cadence không thấy cleartext (có thể trong blob).
+
+---
+
+## 4. Password & account response
+
+- **Password gửi PLAINTEXT:** `encrypted_password` = `#PWD_WILDE:0:<unixtime>:<matkhau_tho>`.
+  **Version `0` = KHÔNG mã hoá client-side**, chỉ dựa TLS. (`WILDE` = scheme client iOS.)
+- **Mutation `create.account.async` trả session đầy đủ** (kể cả `is_account_confirmed:false`):
+  `created_userid`, `session_key` = `5.<...>.<unixtime>.<seq>-<uid>`, `secret` (32 hex),
+  `session_cookies:[{...}]` (c_user/xs), **`access_token` EAAAAA** (`EAAAAA...`).
+  → acc có token/cookie sống NGAY khi tạo, chỉ "chưa xác nhận email".
+- OTP code **không lộ cleartext** trong JSON (nằm trong params blob của màn confirmation).
+
+---
+
+## 5. Mua hotmail + lấy OTP (dongvanfb) — tích hợp verify
+
+API (key để trong script local, KHÔNG commit):
+- Mua: `GET https://api.dongvanfb.net/user/buy?apikey=<KEY>&account_type=<1|2|5|6>&quality=1&type=full`
+  → `data.data.list_data[1]` = `email|password|refresh_token|client_id`.
+- OTP đường 1: `POST https://tools.dongvanfb.net/api/get_code_oauth2`
+  body `{email, refresh_token, client_id, type:"facebook"}` → `{status, from(facebookmail), code}`.
+- OTP đường 2 (fallback): refresh token MS → `login.microsoftonline.com/.../oauth2/v2.0/token`
+  → đọc `graph.microsoft.com/v1.0/me/mailFolders/inbox/messages`, lọc `facebookmail`.
+
+Script sẵn: `CODE UPDATE ĐẨY SEVER/3_MUA_VA_GET_OTP_HOTMAIL.lua`.
+
+---
+
+## 6. Kết luận cho farm/spoof
+
+1. **Device fingerprint** → VietSpoof wipe che sạch (bssid/device_id/family_device_id/advertiser_id/cloud_trust_token). ✅
+2. **Integrity** (`jailbroken:false`, `nta_candidates:[]`, không link acc cũ) → sạch, "máy trinh". ✅
+3. **Behavioral stream** → KHÔNG spoof được, phản ánh y hệt cách automation chạy. ⚠️ Mặt trận thật.
+   Điểm lộ rõ nhất: **tap bánh xe nhiều lần** (nên vuốt), fill tức thì, luôn từ chối quyền danh bạ.
+
+Sâu hơn nữa đều nằm trong `caa_core_data_encrypted` (mã hoá) + header Tigon — ngoài tầm hook JSON.

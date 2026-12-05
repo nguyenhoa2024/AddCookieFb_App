@@ -644,6 +644,26 @@ static BOOL farmRespDie(NSString *res){
     NSString *s=res.lowercaseString;
     return [s rangeOfString:@"does not exist"].location!=NSNotFound || [s rangeOfString:@"cannot be loaded"].location!=NSNotFound || [s rangeOfString:@"deleted"].location!=NSNotFound;
 }
+// Doc body loi FB (JSON {"error":{message,code,error_subcode}}) -> 1 cau tieng Viet ngan de doc tren log. "" neu khong ro.
+static NSString *farmErrReason(NSString *res){
+    if (![res isKindOfClass:[NSString class]] || !res.length) return @"";
+    id o=[NSJSONSerialization JSONObjectWithData:([res dataUsingEncoding:NSUTF8StringEncoding]?:[NSData data]) options:0 error:nil];
+    NSDictionary *e=([o isKindOfClass:[NSDictionary class]]&&[o[@"error"] isKindOfClass:[NSDictionary class]])?o[@"error"]:nil;
+    NSString *msg=[e[@"message"] isKindOfClass:[NSString class]]?e[@"message"]:@"";
+    NSString *low=(msg.length?msg:res).lowercaseString;
+    if ([low rangeOfString:@"does not exist"].location!=NSNotFound||[low rangeOfString:@"cannot be loaded"].location!=NSNotFound||[low rangeOfString:@"deleted"].location!=NSNotFound) return @"object đã xoá/không còn (job die)";
+    NSInteger code=[e[@"code"] isKindOfClass:[NSNumber class]]?[e[@"code"] integerValue]:0;
+    switch (code){
+        case 190: return @"token hết hạn/sai — làm mới token";
+        case 341: return @"giới hạn tần suất — làm quá nhanh, nghỉ rồi thử lại";
+        case 368: return @"acc bị CHẶN hành động tạm (spam block)";
+        case 506: return @"trùng — nội dung vừa đăng rồi";
+        case 10: case 200: return @"thiếu quyền trên object/page";
+        case 100: return @"tham số sai / object không hợp lệ";
+        case 1: case 2:   return @"FB trục trặc tạm thời — thử lại";
+    }
+    return msg.length?(msg.length>60?[[msg substringToIndex:60] stringByAppendingString:@"…"]:msg):@"";
+}
 // co de FarmVC (nut Dung) ngat vong farm dang chay o background.
 static volatile BOOL gFarmStop=NO, gFarmRunning=NO;
 
@@ -1857,8 +1877,9 @@ static void startKeepAlive(void){
     id jid=job[@"job_id"]; if (!jid || jid==[NSNull null]) jid=@"";
     NSInteger rc=0;
     NSDictionary *rr=tdttCall(@"POST",@"/api/v2/reports",@{ @"field":action, @"isSuccess":@(ok), @"isJobDie":@(ok?NO:die), @"jobId":jid, @"uidId":uid, @"note":note, @"platform":@"facebook" },auth,&rc);
-    return [NSString stringWithFormat:@"• %@ %@ rp:%@", note,
-        ok?@"✓":[NSString stringWithFormat:@"✗%ld",(long)code], farmStr(rr[@"success"]).length?farmStr(rr[@"success"]):@"?"];
+    NSString *why = ok?@"":farmErrReason(res);
+    NSString *mark = ok?@"✓":[NSString stringWithFormat:@"✗%ld%@",(long)code, why.length?[@" — " stringByAppendingString:why]:@""];
+    return [NSString stringWithFormat:@"• %@ %@ rp:%@", note, mark, farmStr(rr[@"success"]).length?farmStr(rr[@"success"]):@"?"];
 }
 
 // ----- Chay Job (vong farm o background) -----

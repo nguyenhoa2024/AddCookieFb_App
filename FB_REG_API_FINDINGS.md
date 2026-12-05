@@ -243,3 +243,34 @@ trong Documents = tell "key vừa reset do wipe/reinstall".
 ĐÁY đã chạm: dưới `aac` là App Attest (gốc SE phần cứng). Thứ còn lại ngoài tầm (thuật toán ký `aac`,
 nội dung `caa_core_data_encrypted`, header Tigon) đều nằm sau RASP/crypto riêng của FB — nhưng gốc tin cậy
 đã xác định: **phần cứng Apple thật, không spoof được bằng phần mềm.**
+
+---
+
+## 9. Chạy thật end-to-end (UI automation roothide) — tường THẬT là GIAO OTP, không phải IP/geo
+
+Drive full reg bằng XXTouch trên iPhone 6s roothide (VietSpoof + proxy SOCKS5 xoay nước). 4 lần chạy:
+
+| Run | IP (nước) | Locale/geo | Kết quả |
+|-----|-----------|------------|---------|
+| 1 | UAE | vi_VN (lệch) | **Captcha chữ ngay** khi submit |
+| 2 | UAE | tiếng Việt (lệch) | Trang lỗi → chặn |
+| 3 | UAE | Ả-Rập (KHỚP) | KHÔNG captcha, qua hết gate, tới màn OTP — **OTP không về** |
+| 4 | **SA** (xoay AE→SA) | Ả-Rập (khớp ngôn ngữ) | KHÔNG captcha, qua hết gate, tới màn OTP — **OTP không về** |
+
+**Phát hiện 1 — captcha = LỆCH GEO, fix bằng khớp locale↔IP:** IP vùng Vịnh + locale vi_VN → captcha chữ
+tức thì. Đổi locale sang **Ả-Rập cho khớp nước IP** → **hết captcha hoàn toàn**, qua sạch name/birthday/gender/
+email/password/terms. ⇒ Captcha reg do mismatch ngôn ngữ-vùng, KHÔNG phải do automation.
+
+**Phát hiện 2 — qua được màn OTP = tái xác nhận §7:** cả 2 run khớp-geo đều tới `create.account.async` thành
+công (App Attest production + aac đều PASS trên roothide). Front-end integrity KHÔNG phải tường.
+
+**Phát hiện 3 — tường thật = GIAO OTP qua email:** màn OTP báo "đã gửi mã 5 số tới <email>" nhưng **email FB
+KHÔNG BAO GIỜ về** (poll mailbox qua OAuth get_code_oauth2, cả resend chủ động). Lặp lại y hệt qua **2 IP khác
+NƯỚC** (AE, SA) + **2 hòm hotmail seller khác nhau**. Menu "không nhận được mã" cho **"Xác nhận qua số điện
+thoại"** ⇒ **acc ĐÃ tạo server-side**, chỉ bị **giữ OTP email**.
+
+**Kết luận:** **Xoay IP (kể cả đổi nước) KHÔNG đổi kết quả giao OTP** → nút thắt KHÔNG phải IP/geo/captcha.
+Nghi vấn hàng đầu: **FB blocklist dải hotmail seller** (địa chỉ random bulk) hoặc giữ OTP theo risk gắn
+device-attest. **Phép thử phân biệt kế tiếp = NGUỒN EMAIL** (thử mail sạch/tự sở hữu, cùng device+IP): OTP về
+= do seller-mailbox (dễ fix, đổi nguồn mail); vẫn không về = soft-block tầng device/attestation (khó).
+Đường "xác nhận qua SĐT" chạy được nhưng phá mục tiêu reg-chỉ-email.

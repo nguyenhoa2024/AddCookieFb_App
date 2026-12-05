@@ -1,0 +1,48 @@
+name: Build FBRegSniff (dylib research)
+# Tweak LOG-ONLY: hook NSJSONSerialization trong app FB de xem reg account gui/nhan gi.
+# Ra .deb + .dylib + .plist roi push len release tag 'regsniff' de scp vao TweakInject.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'regsniff/**'
+      - '.github/workflows/regsniff.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Theos
+        uses: Randomblock1/theos-action@v1
+      - name: Build tweak
+        run: |
+          set -eo pipefail
+          BUILD="${{ github.run_number }}"
+          ( cd regsniff && make clean || true && make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless )
+          DEB="$(ls regsniff/packages/*.deb | head -1)"
+          echo "DEB=$DEB"
+          mkdir -p out _x
+          dpkg-deb -R "$DEB" _x
+          # bump version theo run_number roi dong goi lai
+          sed -i "s/^Version:.*/Version: 1.0.$BUILD/" _x/DEBIAN/control
+          dpkg-deb -Zxz -b _x out/FBRegSniff.deb
+          # trich dylib + plist (duong dan rootless TweakInject)
+          find _x -name 'FBRegSniff.dylib' -exec cp {} out/ \;
+          find _x -name 'FBRegSniff.plist' -exec cp {} out/ \;
+          ls -l out
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: regsniff
+          name: FB Reg Sniff (log JSON reg, research)
+          body: |
+            Tweak log-only: hook NSJSONSerialization trong com.facebook.Facebook,
+            ghi request/response reg (loc keyword) ra <FB container>/Documents/fb_reg_capture.log.
+            Cai: scp FBRegSniff.dylib + FBRegSniff.plist vao /var/jb/usr/lib/TweakInject/ roi respring.
+          files: |
+            out/FBRegSniff.deb
+            out/FBRegSniff.dylib
+            out/FBRegSniff.plist
+          fail_on_unmatched_files: false

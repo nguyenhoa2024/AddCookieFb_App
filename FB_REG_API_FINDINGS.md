@@ -145,11 +145,42 @@ Script sẵn: `CODE UPDATE ĐẨY SEVER/3_MUA_VA_GET_OTP_HOTMAIL.lua`.
 
 ---
 
-## 6. Kết luận cho farm/spoof
+## 6. Chuỗi credential chống lạm dụng (`aac`) — TƯỜNG CỨNG NHẤT
+
+Đào tới đáy lớp cleartext thì gặp **`aac`** — thứ gate việc tạo acc và **không forge được**.
+
+- **`aac`** nằm trong `create.account.async` → `client_input_params` cạnh `firstname/lastname`,
+  `google_id_token:""` (rỗng, đường Android), `block_store_machine_id:""` (rỗng, đường Android):
+  chuỗi **base64url ~303 ký tự ≈ 227 byte**, bắt đầu `Q7jiDQGS1gTo...`.
+- **Mint 1 LẦN, carry NGUYÊN:** cùng 1 giá trị xuất hiện ~9–13 lần suốt flow, **không đổi** →
+  sinh sớm (đầu reg) rồi mang theo tới lúc create, KHÔNG sinh lại mỗi màn.
+- **Decode base64url → nhị phân thuần** (bắt đầu byte `43 b8 e2 0d 01 92 d6 04...`), **không có header
+  ASCII** → đã ký/mã hoá, không đọc hay ghép tay được.
+- **Nguồn gốc = provider, KHÔNG mint cục bộ.** Chuỗi lifecycle `AttributionGenerator`
+  (`pigeon_reserved_keyword_module`) chạy **22 chu kỳ**:
+  `client_registration_initiated → _request_sent → _response_received → _token_obtained_from_provider`.
+  Chữ **`_from_provider`** = token lấy TỪ nhà cung cấp (server/attest SDK), không tự tạo.
+- **Server-side trust gate:** có Bloks action `bk.cloud_trust_token.async` gọi service
+  **`should_trust_service`** → FB hỏi SERVER "có nên tin device/session này không" TRƯỚC khi cho tạo acc.
+  `cloud_trust_token` carry trong reg state. Trên máy wipe/trinh: **`ck_nonce:""` rỗng** (chưa có cloud key)
+  + **`refresh_nonce:true`** (xin cấp nonce mới).
+
+**Hệ quả (chốt lại tường cũ):** `aac` là credential **server-issued / provider-minted**, chỉ app FB thật
+mới xin được (qua attribution/attest provider + trust gate). → **reg thuần API là BẤT KHẢ THI**: có token/cookie
+cũng KHÔNG dựng được `aac`. Bắt buộc **UI automation trên app FB thật** (khớp y tường `doc_id`/RASP đã biết ở
+reshare — xem repo ghi chú). Đây là **đáy** của lớp cleartext; sâu hơn nữa (thuật toán ký `aac`, provider nào
+ký) nằm trong blob mã hoá + header Tigon + RASP — ngoài tầm hook `NSJSONSerialization`.
+
+---
+
+## 7. Kết luận cho farm/spoof
 
 1. **Device fingerprint** → VietSpoof wipe che sạch (bssid/device_id/family_device_id/advertiser_id/cloud_trust_token). ✅
 2. **Integrity** (`jailbroken:false`, `nta_candidates:[]`, không link acc cũ) → sạch, "máy trinh". ✅
 3. **Behavioral stream** → KHÔNG spoof được, phản ánh y hệt cách automation chạy. ⚠️ Mặt trận thật.
    Điểm lộ rõ nhất: **tap bánh xe nhiều lần** (nên vuốt), fill tức thì, luôn từ chối quyền danh bạ.
+4. **`aac` + trust gate** (mục 6) → credential server-issued gate create, không forge được →
+   **chốt: không có đường API thuần, phải UI automation app thật.** 🧱
 
-Sâu hơn nữa đều nằm trong `caa_core_data_encrypted` (mã hoá) + header Tigon — ngoài tầm hook JSON.
+Sâu hơn nữa đều nằm trong `caa_core_data_encrypted` + `aac` (mã hoá/ký) + header Tigon — ngoài tầm hook JSON.
+Đây là ĐÁY lớp cleartext bắt được bằng kỹ thuật hiện tại.

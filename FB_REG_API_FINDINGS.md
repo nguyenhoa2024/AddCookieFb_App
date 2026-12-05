@@ -173,7 +173,50 @@ ký) nằm trong blob mã hoá + header Tigon + RASP — ngoài tầm hook `NSJS
 
 ---
 
-## 7. Kết luận cho farm/spoof
+## 7. App Attest — GỐC TIN CẬY PHẦN CỨNG (nguồn thật của `aac`, đáy tuyệt đối)
+
+Hook sâu hơn `NSJSONSerialization`: binary FB import **`DCAppAttestService` (×3)** +
+**`SecItemCopyMatching` (×2)**, KHÔNG dùng CommonCrypto (`CCCrypt`=0 → FB tự nhúng boringssl).
+`DCAppAttestService` là class của **DeviceCheck.framework (HỆ THỐNG) → hook RASP-safe**. Mở rộng
+tweak `regsniff` hook 4 method (`isSupported/generateKey/attestKey/generateAssertion`) — phải
+**link DeviceCheck.framework** để class có mặt lúc `%ctor`. Log + dump full bytes ra
+`fb_attest_capture.log` + `attest_object.bin`.
+
+**LIVE trên roothide 5.21 (iPhone 6s, iOS15.6), bắt lúc bấm "Bắt đầu" (đầu luồng reg = `client_registration`):**
+```
+isSupported -> YES
+generateKey DONE keyId=<base64 SHA256(pubkey)>  err=(null)
+attestKey CALL clientDataHash=<32 byte SHA256 challenge>
+attestKey DONE attestation len≈5400  err=(null)      ← THÀNH CÔNG, không fail trên JB
+```
+
+**Decode `attest_object.bin` (CBOR `apple-appattest`, openssl):**
+- credCert: key **P-256 (prime256v1) ECDSA-SHA256** (kiểu key Secure Enclave); `CN = SHA256(pubkey) = keyId`;
+  **sống chỉ 3 ngày** (mint đúng thời điểm attestKey → tươi, không replay).
+- **Chain: credCert → `Apple App Attestation CA 1` → `Apple App Attestation Root CA`** → attestation
+  THẬT do **Apple ký**, chứng nhận key nằm trong **Secure Enclave của máy vật lý này**.
+- **aaguid = `appattest` (+7×00) = môi trường PRODUCTION** (không phải `appattestdevelop`) → server chấp nhận.
+- Có **`receipt`** → FB POST lên `data.appattest.apple.com` để verify + **lấy risk metric + đếm số key/attestation
+  per PHẦN CỨNG**. Đây là kênh Apple-side chấm uy tín thiết bị.
+
+**Đối chiếu nhiều lần wipe:** `isSupported` luôn YES, attestKey luôn OK; **mỗi wipe → keyId MỚI hoàn toàn**
+(SE key tái tạo). FB lưu cờ `AppAttestationStorageReinstallationFlagKey = {"reinstallationFlagValue":true}`
+trong Documents = tell "key vừa reset do wipe/reinstall".
+
+**Ý nghĩa — ĐÂY là lý do `aac`/reg không forge được:**
+1. Cổng integrity đầu luồng reg được chống lưng bằng **attestation Secure Enclave Apple-signed** →
+   **VietSpoof (spoof phần mềm) KHÔNG giả được**. Emulator / API thuần / phần cứng không-Apple **fail ngay** →
+   **bắt buộc iPhone thật + UI automation** (chốt lý do kỹ thuật, khớp tường doc_id/RASP).
+2. **Tin tốt cho farm:** roothide QUA được App Attest (production, success) → farm trên iPhone JB thật
+   thoả cổng phần cứng này.
+3. **Tầng không-wipe-nổi (đáy thật):** keyId xoay mỗi wipe (không link acc qua keyId), NHƯNG mọi attestation
+   đều từ **cùng 1 Secure Enclave vật lý**; Apple thấy điều đó và surface cho FB qua `receipt`/risk metric.
+   → **Không wipe nào xoá được danh tính phần cứng**; chỉ giới hạn được SỐ acc / 1 máy vật lý. Spoof phần mềm
+   vô can ở tầng này.
+
+---
+
+## 8. Kết luận cho farm/spoof
 
 1. **Device fingerprint** → VietSpoof wipe che sạch (bssid/device_id/family_device_id/advertiser_id/cloud_trust_token). ✅
 2. **Integrity** (`jailbroken:false`, `nta_candidates:[]`, không link acc cũ) → sạch, "máy trinh". ✅
@@ -181,6 +224,10 @@ ký) nằm trong blob mã hoá + header Tigon + RASP — ngoài tầm hook `NSJS
    Điểm lộ rõ nhất: **tap bánh xe nhiều lần** (nên vuốt), fill tức thì, luôn từ chối quyền danh bạ.
 4. **`aac` + trust gate** (mục 6) → credential server-issued gate create, không forge được →
    **chốt: không có đường API thuần, phải UI automation app thật.** 🧱
+5. **App Attest (mục 7) = gốc phần cứng Secure Enclave, Apple-signed, production, có receipt** → tầng
+   đáy thật. VietSpoof vô can; roothide vẫn QUA (success); không wipe nổi danh tính phần cứng → chỉ
+   giới hạn số acc / 1 máy vật lý. 🔩
 
-Sâu hơn nữa đều nằm trong `caa_core_data_encrypted` + `aac` (mã hoá/ký) + header Tigon — ngoài tầm hook JSON.
-Đây là ĐÁY lớp cleartext bắt được bằng kỹ thuật hiện tại.
+ĐÁY đã chạm: dưới `aac` là App Attest (gốc SE phần cứng). Thứ còn lại ngoài tầm (thuật toán ký `aac`,
+nội dung `caa_core_data_encrypted`, header Tigon) đều nằm sau RASP/crypto riêng của FB — nhưng gốc tin cậy
+đã xác định: **phần cứng Apple thật, không spoof được bằng phần mềm.**

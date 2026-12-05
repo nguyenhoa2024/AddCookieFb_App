@@ -71,6 +71,13 @@ static NSString *hexHead(NSData *d, NSUInteger max){
     return s;
 }
 
+static NSString *gDocs;
+static int gAsrN = 0;
+static void dumpBin(NSData *d, NSString *name){
+    @try{ if (d.length) [d writeToFile:[gDocs stringByAppendingPathComponent:name] atomically:YES]; }
+    @catch(__unused NSException *e){}
+}
+
 static void attestLog(NSString *fmt, ...){
     @try{
         va_list ap; va_start(ap, fmt);
@@ -111,15 +118,20 @@ static void attestLog(NSString *fmt, ...){
     %orig(keyId, hash, ^(NSData *att, NSError *err){
         attestLog(@"attestKey DONE attestation len=%lu head=%@ err=%@",
                   (unsigned long)att.length, hexHead(att, 48), err);
+        dumpBin(att, @"attest_object.bin");
         if (h) h(att, err);
     });
 }
 - (void)generateAssertion:(NSString *)keyId clientDataHash:(NSData *)hash completionHandler:(void(^)(NSData *, NSError *))h {
     attestLog(@"generateAssertion CALL keyId=%@ clientDataHash=%@ (len=%lu)",
               keyId, hexHead(hash, 32), (unsigned long)hash.length);
+    NSData *ch = hash;
     %orig(keyId, hash, ^(NSData *asr, NSError *err){
         attestLog(@"generateAssertion DONE assertion len=%lu head=%@ err=%@",
                   (unsigned long)asr.length, hexHead(asr, 48), err);
+        dumpBin(asr, [NSString stringWithFormat:@"assertion_%d.bin", gAsrN]);
+        dumpBin(ch,  [NSString stringWithFormat:@"assertion_%d_clienthash.bin", gAsrN]);
+        gAsrN++;
         if (h) h(asr, err);
     });
 }
@@ -128,6 +140,7 @@ static void attestLog(NSString *fmt, ...){
 %ctor {
     @autoreleasepool {
         NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+        gDocs       = docs;
         gLogPath    = [docs stringByAppendingPathComponent:@"fb_reg_capture.log"];
         gAttestPath = [docs stringByAppendingPathComponent:@"fb_attest_capture.log"];
         attestLog(@"=== FBRegSniff attest hook loaded; DCAppAttestService class=%@ ===",

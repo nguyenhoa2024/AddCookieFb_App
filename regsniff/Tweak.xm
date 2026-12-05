@@ -4,13 +4,20 @@
 // m* hoa, bypass cert-pinning, KHONG dung code RASP cua FB (an toan, da proven
 // o dot capture reshare). Chi LOG (read-only), khong sua request.
 // Ket qua ghi vao <FB container>/Documents/fb_reg_capture.log -> doc qua SSH.
+//
+// MO RONG (hook sau hon): hook Apple App Attest (DCAppAttestService trong
+// DeviceCheck.framework - class HE THONG, RASP-safe) de xem nguon goc `aac`:
+// May roothide chay App Attest duoc khong, clientDataHash (challenge) va
+// assertion/attestation bytes la gi. Ghi rieng ra fb_attest_capture.log.
 #import <Foundation/Foundation.h>
+#import <objc/runtime.h>
 
-static NSString *gLogPath;
+static NSString *gLogPath;       // reg JSON log
+static NSString *gAttestPath;    // attest/crypto log
 static long gBytes = 0;
 static const long kCap = 4L*1024*1024;   // tran 4MB thi ngung ghi
 
-// Keyword nhan biet request/response LIEN QUAN REG (so khop lowercase).
+// ---------- REG JSON (NSJSONSerialization) ----------
 static BOOL regRelevant(NSString *low){
     static NSArray *kw;
     if (!kw) kw = @[@"firstname", @"lastname", @"reg_instance", @"birthday",
@@ -18,7 +25,8 @@ static BOOL regRelevant(NSString *low){
                     @"machine_id", @"registration", @"registeraccount",
                     @"create_account", @"contactpoint", @"did_use_age", @"cliff",
                     @"new_user_id", @"session_key", @"oauth_token", @"access_token",
-                    @"confirmation_code", @"sso_", @"attribution"];
+                    @"confirmation_code", @"sso_", @"attribution", @"aac",
+                    @"cloud_trust", @"attest", @"client_registration"];
     for (NSString *k in kw) if ([low rangeOfString:k].location != NSNotFound) return YES;
     return NO;
 }
@@ -52,9 +60,77 @@ static void regLog(NSString *tag, NSData *data){
 }
 %end
 
+// ---------- APP ATTEST (DeviceCheck.framework) ----------
+static NSString *hexHead(NSData *d, NSUInteger max){
+    if (!d) return @"(nil)";
+    NSUInteger n = MIN(d.length, max);
+    const unsigned char *b = (const unsigned char *)d.bytes;
+    NSMutableString *s = [NSMutableString stringWithCapacity:n*2];
+    for (NSUInteger i=0;i<n;i++) [s appendFormat:@"%02x", b[i]];
+    if (d.length > max) [s appendString:@"..."];
+    return s;
+}
+
+static void attestLog(NSString *fmt, ...){
+    @try{
+        va_list ap; va_start(ap, fmt);
+        NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
+        va_end(ap);
+        NSString *entry = [NSString stringWithFormat:@"\n[%@] %@\n", [NSDate date], msg];
+        NSData *ed = [entry dataUsingEncoding:NSUTF8StringEncoding];
+        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:gAttestPath];
+        if (fh){ [fh seekToEndOfFile]; [fh writeData:ed]; [fh closeFile]; }
+        else   { [ed writeToFile:gAttestPath atomically:YES]; }
+    }@catch(__unused NSException *e){}
+}
+
+@interface DCAppAttestService : NSObject
++ (DCAppAttestService *)sharedService;
+- (BOOL)isSupported;
+- (void)generateKeyWithCompletionHandler:(void(^)(NSString *keyId, NSError *error))h;
+- (void)attestKey:(NSString *)keyId clientDataHash:(NSData *)hash completionHandler:(void(^)(NSData *attestation, NSError *error))h;
+- (void)generateAssertion:(NSString *)keyId clientDataHash:(NSData *)hash completionHandler:(void(^)(NSData *assertion, NSError *error))h;
+@end
+
+%hook DCAppAttestService
+- (BOOL)isSupported {
+    BOOL r = %orig;
+    attestLog(@"isSupported -> %@", r ? @"YES" : @"NO");
+    return r;
+}
+- (void)generateKeyWithCompletionHandler:(void(^)(NSString *, NSError *))h {
+    attestLog(@"generateKey CALLED");
+    %orig(^(NSString *keyId, NSError *err){
+        attestLog(@"generateKey DONE keyId=%@ err=%@", keyId, err);
+        if (h) h(keyId, err);
+    });
+}
+- (void)attestKey:(NSString *)keyId clientDataHash:(NSData *)hash completionHandler:(void(^)(NSData *, NSError *))h {
+    attestLog(@"attestKey CALL keyId=%@ clientDataHash=%@ (len=%lu)",
+              keyId, hexHead(hash, 32), (unsigned long)hash.length);
+    %orig(keyId, hash, ^(NSData *att, NSError *err){
+        attestLog(@"attestKey DONE attestation len=%lu head=%@ err=%@",
+                  (unsigned long)att.length, hexHead(att, 48), err);
+        if (h) h(att, err);
+    });
+}
+- (void)generateAssertion:(NSString *)keyId clientDataHash:(NSData *)hash completionHandler:(void(^)(NSData *, NSError *))h {
+    attestLog(@"generateAssertion CALL keyId=%@ clientDataHash=%@ (len=%lu)",
+              keyId, hexHead(hash, 32), (unsigned long)hash.length);
+    %orig(keyId, hash, ^(NSData *asr, NSError *err){
+        attestLog(@"generateAssertion DONE assertion len=%lu head=%@ err=%@",
+                  (unsigned long)asr.length, hexHead(asr, 48), err);
+        if (h) h(asr, err);
+    });
+}
+%end
+
 %ctor {
     @autoreleasepool {
         NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-        gLogPath = [docs stringByAppendingPathComponent:@"fb_reg_capture.log"];
+        gLogPath    = [docs stringByAppendingPathComponent:@"fb_reg_capture.log"];
+        gAttestPath = [docs stringByAppendingPathComponent:@"fb_attest_capture.log"];
+        attestLog(@"=== FBRegSniff attest hook loaded; DCAppAttestService class=%@ ===",
+                  objc_getClass("DCAppAttestService") ? @"FOUND" : @"nil");
     }
 }

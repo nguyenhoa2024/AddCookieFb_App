@@ -7,7 +7,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = FBRegSniff
 FBRegSniff_FILES = Tweak.xm
-FBRegSniff_FRAMEWORKS = Foundation
+FBRegSniff_FRAMEWORKS = Foundation DeviceCheck
 FBRegSniff_CFLAGS = -fobjc-arc -Os -fvisibility=hidden
 FBRegSniff_LDFLAGS = -Wl,-x
 

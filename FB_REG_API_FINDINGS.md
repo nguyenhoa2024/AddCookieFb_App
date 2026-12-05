@@ -58,8 +58,27 @@ Lifecycle đăng ký thiết bị trước khi tạo acc (`pigeon_reserved_keywo
 | `age_range`, `youth_regulation_enabled`, `regulation_jurisdiction` (vd `VN`) | tuổi/pháp lý |
 
 **`caa_core_data_encrypted`** = blob mã hoá ~1KB (bắt đầu `AXiG...`): gói fingerprint SÂU
-(model/iOS/carrier/locale/IDFV/ad-id...) mã hoá client-side → **không đọc cleartext**. Vì vậy
-model/carrier/IDFV không lộ thô.
+(model/iOS/carrier/locale/IDFV/ad-id...) mã hoá client-side. NHƯNG **chính bộ fingerprint đó lại LỘ
+cleartext** ở ODS event **`device_info`** (bước dựng plaintext trước khi mã hoá cũng đi qua
+NSJSONSerialization). Nội dung đầy đủ:
+
+```
+device_type: iPhone16,1   os_ver: 18.4   density: 3   screen_width: 393   core_count: 6
+free_disk_space: ~430e9   locale/fb_locale: vi_VN   current_language: vi
+accessibility.font_scale: 1   voiceover_enabled: false   jailbroken: false
+carrier (event fbcr_carrier_name): Vinaphone + phone_model iPhone16,1
+network_bssid: <MAC router>
+--- định danh gom lại chỉ 2 UUID + 1 IDFA ---
+idfv == analytics_device_id == ios_identifier_for_vendor == family_device_id == <UUID-A>
+app_device_id == device_id == <UUID-B>
+apple_advertiser_id (IDFA) == <UUID-C>
+```
+
+**LEAK màn hình (spoof-tell):** `device_info.screen_width = 393` (iPhone 15 Pro spoof) NHƯNG
+`view_metadata.screen_width/height = 375×667` (= iPhone 6s THẬT, do UIKit layout feed `srtt_bucket`
+dùng UIScreen bounds thật — VietSpoof đổi được metric báo cáo nhưng KHÔNG đổi được UIScreen thật).
+→ model=15Pro mà render=6s = mismatch nếu FB đối chiếu. **Né: spoof model có màn khớp phần cứng thật**
+(vd SE2/6s/7/8 = 375×667) thay vì 15 Pro, hoặc chấp nhận rủi ro nhỏ.
 
 **Verify VietSpoof `/wipe` xoay SẠCH mọi ID cleartext** (so 2 lượt reg liên tiếp): `network_bssid`,
 `family_device_id`, `device_id`, `advertiser_id`, `cloud_trust_token` **đổi hết**. Spoof phủ đúng phần thô.

@@ -805,6 +805,8 @@ static void startKeepAlive(void){
 @property(strong) NSMutableArray *typeBtns;                      // nut chip de doi mau khi toggle
 @property(strong) UIButton *cmtBtn;                              // nut chon quoc gia CMT
 @property(copy)   NSString *cmtCountry;                          // vn|all|thailand|us -> suffix field commentfb
+@property(strong) UIButton *reactCmtBtn;                         // toggle tha like/cam xuc vao COMMENT
+@property(assign) BOOL reactOnCmt;                               // YES=chen _cmt vao field reaction/like (tha vao binh luan)
 @property(copy)   NSString *curFarmPage;                         // ten page dang farm (hien khi xoay page)
 @end
 // Man quan ly tu khoa casino: table chuan (moi tu 1 dong) + o Them + vuot-xoa + tu luu.
@@ -1563,6 +1565,12 @@ static void startKeepAlive(void){
     [self toast:self.rotatePages?@"Xoay vòng TẤT CẢ page trên máy (theo admin id) sau mỗi lượt":@"Tắt xoay — chỉ farm page đang chọn"];
     [self showStatus];
 }
+- (void)toggleReactCmt{
+    self.reactOnCmt=!self.reactOnCmt;
+    [self.reactCmtBtn setTitle:(self.reactOnCmt?@"💬 Reaction/Like: vào COMMENT":@"👍 Reaction/Like: vào BÀI") forState:0];
+    self.reactCmtBtn.backgroundColor=self.reactOnCmt?[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1]:[UIColor colorWithWhite:0.45 alpha:1];
+    [self toast:self.reactOnCmt?@"Like/cảm xúc thả vào BÌNH LUẬN (field _cmt)":@"Like/cảm xúc thả vào BÀI VIẾT"];
+}
 - (void)toggleType:(UIButton *)b{
     if (b.tag<0 || b.tag>=(NSInteger)self.typeDefs.count) return;
     NSString *f=self.typeDefs[b.tag][1]; BOOL on=[self.farmTypes containsObject:f];
@@ -1595,9 +1603,14 @@ static void startKeepAlive(void){
 }
 - (NSString *)currentFields{
     NSMutableArray *a=[NSMutableArray array];
+    static NSSet *REACT; static dispatch_once_t o; dispatch_once(&o,^{ REACT=[NSSet setWithArray:@[@"like",@"love",@"care",@"haha",@"wow",@"sad",@"angry"]]; });
     for (NSArray *d in self.typeDefs){
         NSString *f=d[1]; if (![self.farmTypes containsObject:f]) continue;
         if ([f isEqualToString:@"commentfb"]) f=[self cmtFieldFor:self.cmtCountry];   // CMT -> field theo quoc gia
+        else if (self.reactOnCmt){                                                    // reaction/like -> tha vao COMMENT: <e>_cmt_all
+            NSString *base=[f hasSuffix:@"_all"]?[f substringToIndex:f.length-4]:f;
+            if ([REACT containsObject:base]) f=[base stringByAppendingString:@"_cmt_all"];
+        }
         [a addObject:f];
     }
     return a.count?[a componentsJoinedByString:@","]:TDTT_FIELDS;   // khong chon gi -> dung bo mac dinh
@@ -1682,6 +1695,8 @@ static void startKeepAlive(void){
     [self.cmtBtn addTarget:self action:@selector(doCmtCountry) forControlEvents:UIControlEventTouchUpInside];
     [self.cmtBtn.heightAnchor constraintEqualToConstant:34].active=YES;
     [self.cmtBtn.widthAnchor constraintEqualToConstant:150].active=YES;
+    self.reactOnCmt=NO;                                     // mac dinh tha reaction/like vao BAI
+    self.reactCmtBtn=[self b:@"👍 Reaction/Like: vào BÀI" sel:@selector(toggleReactCmt) color:[UIColor colorWithWhite:0.45 alpha:1]];
     UIButton *casinoBtn=[self b:@"🎰 Sửa từ khoá casino (chặn cmt cờ bạc)" sel:@selector(doEditCasino) color:gray];
     UILabel *tHdr=[UILabel new]; tHdr.text=@"Loại tương tác:";
     tHdr.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; tHdr.textColor=[UIColor colorWithWhite:0.33 alpha:1];
@@ -1696,6 +1711,7 @@ static void startKeepAlive(void){
 
     NSMutableArray *vItems=[@[head,card,self.tokF,self.uidF,drow,tHead] mutableCopy];
     [vItems addObjectsFromArray:typeRows];
+    [vItems addObject:self.reactCmtBtn];
     [vItems addObject:casinoBtn];
     [vItems addObjectsFromArray:@[r0,r1,self.out]];
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:vItems];

@@ -269,8 +269,27 @@ KHÔNG BAO GIỜ về** (poll mailbox qua OAuth get_code_oauth2, cả resend ch�
 NƯỚC** (AE, SA) + **2 hòm hotmail seller khác nhau**. Menu "không nhận được mã" cho **"Xác nhận qua số điện
 thoại"** ⇒ **acc ĐÃ tạo server-side**, chỉ bị **giữ OTP email**.
 
-**Kết luận:** **Xoay IP (kể cả đổi nước) KHÔNG đổi kết quả giao OTP** → nút thắt KHÔNG phải IP/geo/captcha.
-Nghi vấn hàng đầu: **FB blocklist dải hotmail seller** (địa chỉ random bulk) hoặc giữ OTP theo risk gắn
-device-attest. **Phép thử phân biệt kế tiếp = NGUỒN EMAIL** (thử mail sạch/tự sở hữu, cùng device+IP): OTP về
-= do seller-mailbox (dễ fix, đổi nguồn mail); vẫn không về = soft-block tầng device/attestation (khó).
-Đường "xác nhận qua SĐT" chạy được nhưng phá mục tiêu reg-chỉ-email.
+**Kết luận (sau run 1-4):** **Xoay IP (kể cả đổi nước) KHÔNG đổi kết quả giao OTP** → nút thắt KHÔNG phải
+IP/geo/captcha. Nghi vấn: FB blocklist mail seller, hoặc giữ OTP theo risk gắn device-attest.
+
+### Run 5 (2026-12-06) — đổi NGUỒN EMAIL sang gmail94: VẪN không đổi
+
+| Run | IP (nước) | Email | Geo match | Kết quả |
+|-----|-----------|-------|-----------|---------|
+| 5 | **Jordan** (xoay tới JO, 86.108.20.143) | **gmail94** (clarabell…@gmail.com) | **FULL** (VietSpoof tự set GPS=Amman JO + locale Levantine Ả-Rập + TZ JO) | KHÔNG captcha, qua hết gate tới OTP — **OTP VẪN không về** (12 poll + resend, `otps:[]`) |
+
+- **Đổi email provider (hotmail seller → gmail seller) KHÔNG giúp.** Giờ đã loại: IP (3 nước AE/SA/JO), geo/captcha
+  (full match vẫn qua sạch), **domain mail (hotmail vs gmail đều fail)**.
+- **VietSpoof tự khớp GPS theo IP khi wipe** (log wipe in `Định vị: Amman, JO (31.95,35...)`) — geo match giờ TỰ ĐỘNG,
+  không cần set tay.
+- **MẤU CHỐT — 2026-12-05 TỪNG confirm THÀNH CÔNG** (cùng device 5.21 + hotmail dongvanfb + nhập OTP → acc CONFIRMED,
+  xem §deep-dive). ⇒ device + mail seller **KHÔNG chặn bẩm sinh**. Thứ đổi giữa 12-05 (được) và 12-06 (3 lần trượt)
+  = **số lần reg dồn trong ngày trên CÙNG 1 máy vật lý**.
+
+**Kết luận mới (mạnh nhất):** nút thắt = **FB soft-block/rate-limit GIAO OTP theo RỦI RO TÍCH LUỸ của 1 máy vật lý**
+(App Attest receipt đếm số key/attestation per Secure Enclave → reg lặp nhiều lần/ngày đẩy risk qua ngưỡng → FB
+"giả gửi" OTP nhưng KHÔNG dispatch). Khớp §7: receipt→risk metric per hardware. **Email sạch KHÔNG phải là fix**
+(12-05 seller-hotmail vẫn về OTP). **Phép thử phân biệt kế: (a) để máy "nguội" vài giờ/qua đêm rồi reg lại** — OTP về
+lại = xác nhận rate-limit theo thời gian; **(b) máy vật lý KHÁC** — về = xác nhận flag theo device. Cả 2 đều hàm ý
+**giới hạn số acc/máy/ngày**, không phá được bằng spoof phần mềm hay đổi IP/mail (khớp đáy §7: danh tính phần cứng
+không wipe nổi).

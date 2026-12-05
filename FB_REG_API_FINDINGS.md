@@ -286,6 +286,11 @@ IP/geo/captcha. Nghi vấn: FB blocklist mail seller, hoặc giữ OTP theo risk
   xem §deep-dive). ⇒ device + mail seller **KHÔNG chặn bẩm sinh**. Thứ đổi giữa 12-05 (được) và 12-06 (3 lần trượt)
   = **số lần reg dồn trong ngày trên CÙNG 1 máy vật lý**.
 
+**Run 6 (2026-12-06, cùng ngày, máy 5.21) — XÁC NHẬN LẦN 4:** xoay IP tới **Uzbekistan** (82.215.69.5, nước thứ 4;
+VietSpoof KHÔNG resolve được geo → locale default English, reg Bloks vẫn ra Ả-Rập), gmail94 #2 → qua hết gate tới OTP
+(English/UZ neutral KHÔNG captcha), **OTP VẪN không về** (12 poll `otps:[]`). Tổng: **4 lần trượt liên tiếp / 4 nước
+(AE,SA,JO,UZ) / 2 provider mail (hotmail+gmail), cùng 1 máy vật lý trong NGÀY**.
+
 **Kết luận mới (mạnh nhất):** nút thắt = **FB soft-block/rate-limit GIAO OTP theo RỦI RO TÍCH LUỸ của 1 máy vật lý**
 (App Attest receipt đếm số key/attestation per Secure Enclave → reg lặp nhiều lần/ngày đẩy risk qua ngưỡng → FB
 "giả gửi" OTP nhưng KHÔNG dispatch). Khớp §7: receipt→risk metric per hardware. **Email sạch KHÔNG phải là fix**

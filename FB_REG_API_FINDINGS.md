@@ -298,3 +298,25 @@ VietSpoof KHÔNG resolve được geo → locale default English, reg Bloks vẫ
 lại = xác nhận rate-limit theo thời gian; **(b) máy vật lý KHÁC** — về = xác nhận flag theo device. Cả 2 đều hàm ý
 **giới hạn số acc/máy/ngày**, không phá được bằng spoof phần mềm hay đổi IP/mail (khớp đáy §7: danh tính phần cứng
 không wipe nổi).
+
+
+---
+
+## §10 — BREAKTHROUGH 2026-12-06: cooldown OTP RESET + farm all-country chạy THÀNH CÔNG
+
+**Giả thuyết (a) ở §9 đã được XÁC NHẬN: block giao OTP là THEO THỜI GIAN và TỰ RESET (qua đêm / ngày mới), KHÔNG phải tường cứng vĩnh viễn theo máy.**
+
+Đã build `FARM_REG_ALLCOUNTRY.lua` — driver reg Bloks **không phụ thuộc chữ** (chỉ dùng MÀU nút xanh 0x0866ff + toạ độ + hướng đọc RTL/LTR), chạy mọi locale FB trả theo IP. Vòng tự động: rotate IP (:6900, VPN giữ nguyên — LAN bypass) → wipe VietSpoof (:8080) → mua mail gmail94 → drive reg (name→birthday→gender→phone→email→password→terms→OTP) → poll OTP → OTP OK thì `dofile` cookie extractor (push local 9999) rồi DỪNG.
+
+**Kết quả chạy farm (máy 5.21, roothide, 2026-12-06):**
+- Vòng 1 (MY 180.75.255.206): trượt `gender:no-next` (biến thể layout — nút Next màn giới tính không bắt được trong 28s).
+- Vòng 2 (ID 119.235.223.21): trượt `phone:no-next` (biến thể layout màn phone).
+- **Vòng 3 (PH 152.32.100.135): THÀNH CÔNG.** Tới màn OTP → **gmail94 trả OTP (mã hợp lệ) chỉ sau ~18s** → nhập OTP → qua màn → cookie extractor `ok=true` → push local 9999 → loop tự dừng. (acc + creds đã push local 9999, KHÔNG commit).
+
+**Điểm mấu chốt:** vòng 3 là vòng ĐẦU TIÊN của phiên farm thực sự tới được màn OTP và poll — và OTP **về ngay**. Khác hẳn các run 12-05 tối (device bị block thật, `otps:[]` 12 lần). → Chứng minh OTP delivery KHÔNG bị khoá vĩnh viễn; sau khi risk tích luỹ "nguội" (ngày mới) thì giao OTP bình thường.
+
+**Kết luận thực chiến (chốt):**
+- Nút thắt OTP = rate-limit theo RỦI RO TÍCH LUỸ per máy vật lý, **reset qua đêm**. Không phá bằng đổi IP/mail/spoof trong cùng ngày bị block; chỉ cần ĐỢI cooldown rồi farm.
+- Driver all-country đã validate LTR trên SG/MY/ID/PH. `detect_rtl` chuyển sang quét VIỀN XANH ô focus (cạnh trái x42 vs phải x708 qua dải y) → tín hiệu sạch (SG L=10/R=0; MY/ID/PH L=1/R=0) thay cho quét nhãn cũ trả 0/0.
+- Mỗi vòng mất ~75–90s khi trượt sớm, ~210s khi tới OTP. Loop hấp thụ lỗi layout (gender/phone no-next) và cuối cùng ăn — không cần driver hoàn hảo 100%/vòng.
+- CÒN TỐI ƯU: màn gender + phone đôi khi `no-next` do biến thể layout/timing → nên nới nhận diện Next (quét cả dải + chờ ổn định) để bớt đốt mail gmail94 mỗi vòng trượt.

@@ -1,0 +1,86 @@
+name: Build AddCookie TIPA (nojb)
+# Build dylib add-cookie (login qua clipboard) tren Theos/Ubuntu + azule nhet vao IPA Facebook
+# DA GIAI MA -> FB_AddCookie.tipa (Release tag "addcookie"). Cai bang TrollStore de TEST keychain sau re-sign.
+# FB_IPA_URL: secret tro toi IPA FB da decrypt. Chua co IPA -> van ra dylib, bo qua .tipa (khong fail).
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tipa/**'
+      - '.github/workflows/tipa.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      FB_IPA_URL: ${{ secrets.FB_IPA_URL || 'https://github.com/nguyenhoa2024/AddCookieFb_App/releases/download/fbsrc/Facebook.ipa' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Theos
+        uses: Randomblock1/theos-action@v1
+
+      - name: Build dylib
+        run: |
+          set -eo pipefail
+          ( cd tipa && make clean || true && make )
+          mkdir -p out
+          cp "$(find tipa/.theos/obj -name 'FBTokenLoginTipa.dylib' | head -1)" out/FBTokenLoginTipa.dylib
+          echo "== dylib ==" && ls -l out && file out/*.dylib || true
+
+      - name: Build .tipa (neu co IPA FB da decrypt)
+        run: |
+          set -eo pipefail
+          sudo apt-get update && sudo apt-get install -y zip unzip curl xmlstarlet libxml2-utils jq
+          sudo curl -fsSL https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64 -o /usr/local/bin/ldid && sudo chmod +x /usr/local/bin/ldid || true
+          if ! command -v ldid >/dev/null; then L=$(find "$THEOS" -name 'ldid*' -type f 2>/dev/null | head -1); [ -n "$L" ] && sudo ln -sf "$L" /usr/local/bin/ldid; fi
+          echo "ldid: $(command -v ldid || echo MISSING)"
+
+          # Tai IPA FB da decrypt. 404/thieu -> bo qua .tipa (dylib da co o tren).
+          if ! curl -fL "$FB_IPA_URL" -o Facebook.ipa; then
+            echo "::warning::CHUA CO IPA FB da decrypt tai FB_IPA_URL ($FB_IPA_URL) — bo qua .tipa, chi ra dylib."
+            echo "SKIP_TIPA=1" >> "$GITHUB_ENV"; exit 0
+          fi
+          echo "IPA size: $(wc -c < Facebook.ipa)"
+
+          # entitlements GOC cua FB (keychain T84QZS65DQ.*, app-group facebook.family) — ap lai sau inject
+          rm -rf work && mkdir work && (cd work && unzip -q ../Facebook.ipa)
+          APP="$(ls -d work/Payload/*.app | head -1)"
+          BINNAME="$(basename "$APP" .app)"
+          ldid -e "$APP/$BINNAME" > ent.plist || true
+          echo "== ent.plist $(wc -c < ent.plist) bytes =="
+
+          git clone --depth 1 https://github.com/Al4ise/Azule.git azule
+          D1="$PWD/out/FBTokenLoginTipa.dylib"; IPA_ABS="$PWD/Facebook.ipa"; OUT_ABS="$PWD/az1"
+          ls -l "$D1"
+          # azule return !=0 du da tao file -> tim output trong thu muc -o (path tuyet doi tinh o shell ngoai)
+          rm -rf az1
+          ( cd azule && bash ./azule -i "$IPA_ABS" -o "$OUT_ABS" -f "$D1" ) || true
+          S1="$(ls az1/*.ipa 2>/dev/null | head -1)"
+          [ -n "$S1" ] || { echo "::error::azule inject login FAIL"; exit 1; }
+          echo "injected=$S1"
+
+          # ap lai entitlements GOC + fakesign dylib -> dong .tipa
+          rm -rf fin && mkdir fin && (cd fin && unzip -q "../$S1")
+          APP2="$(ls -d fin/Payload/*.app | head -1)"
+          echo "== app sau inject =="; find "$APP2" -maxdepth 1 -iname '*.dylib' 2>/dev/null || true
+          if [ -s ent.plist ]; then ldid -Sent.plist "$APP2/$BINNAME"; else ldid -S "$APP2/$BINNAME"; fi
+          for d in "$APP2"/*.dylib; do [ -f "$d" ] && ldid -S "$d" || true; done
+          (cd fin && zip -qr "$OLDPWD/out/FB_AddCookie.tipa" Payload)
+          echo "== .tipa ==" && ls -l out/FB_AddCookie.tipa
+
+      - name: Release (dylib + .tipa neu co)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: addcookie
+          name: AddCookie TIPA (nojb) — test keychain sau re-sign
+          body: |
+            Build tu Actions. dylib luon co; .tipa = FB da nhet tweak add-cookie (login qua clipboard).
+            TEST: cai FB_AddCookie.tipa bang TrollStore -> copy chuoi "FBLOGIN:uid|pass|cookie|token"
+            vao clipboard -> mo FB -> xem co login khong (muc dich: verify keychain T84QZS65DQ sau re-sign).
+            Chua thay .tipa = chua cau hinh FB_IPA_URL (IPA FB da decrypt). Set secret FB_IPA_URL hoac
+            upload IPA decrypt vao release tag "fbsrc" (ten asset Facebook.ipa).
+          files: |
+            out/*.dylib
+            out/*.tipa
+          fail_on_unmatched_files: false

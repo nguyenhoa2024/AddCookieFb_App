@@ -3,7 +3,7 @@
 
 - fbexport/Tweak.xm: ve ban f52f6ae (text cookie|token @46980)
 - tipareader/main.m: ve ban f52f6ae (JSON @46981)
-- FBFarmKit (farmkit/) la provider hop nhat moi: 46980 JSON + API + UI
+- FBFarmKit (farmkit/) la provider hop nhat moi: 9090 JSON + API + UI (port RIENG, tranh 46980 cua deb cu)
 - lua van nuot ca text+JSON tren 46980+46981
 - FARM_ARCHITECTURE: cap nhat dung thuc te sau revert
 

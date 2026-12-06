@@ -1,5 +1,5 @@
 name: Build FBFarmKit (tipa + deb)
-# App RIENG build MOI: trich cookie|token + goi API FB native + UI test tay + server 46980.
+# App RIENG build MOI: trich cookie|token + goi API FB native + UI test tay + server 9090.
 # Ra .tipa (nojb/TrollStore) BAT BUOC; .deb (jb) best-effort (khong fail build neu loi).
 on:
   workflow_dispatch:
@@ -60,7 +60,7 @@ jobs:
             App RIENG (build moi, khong dung FBTokenExport/FBTokenReader cu).
             - Trich cookie|token thang tu container FB.
             - Goi API FB native (comment/like/react/follow/share/me/custom) + UI test tay.
-            - Serve HTTP 127.0.0.1:46980 (JSON) + audio keepalive -> lua farm van xai duoc.
+            - Serve HTTP 127.0.0.1:9090 (JSON) + audio keepalive -> lua farm van xai duoc.
             Cai nojb: tai FB_FarmKit.tipa -> mo bang TrollStore.
             Cai jb (neu co .deb): dpkg -i / Sileo.
           files: |

@@ -682,19 +682,31 @@ static NSString *queryParam(NSString *path, NSString *key){
     NSRange amp=[v rangeOfString:@"&"]; if (amp.location!=NSNotFound) v=[v substringToIndex:amp.location];
     return [v stringByRemovingPercentEncoding]?:v;
 }
-// Up AVT dung chung cho UI (doUploadAvt) + HTTP (/avt): tai anh -> /me/photos?published=false
+// Up AVT DUNG CHUNG (UI doUploadAvt / doAvtPage + HTTP /avt): tai anh -> /me/photos?published=false
 // -> photo_id -> /me/picture photo=<id> caption=<cap>. url rong/khong http -> anh LAN mac dinh;
-// caption rong -> random. Tra JSON {ok, step, bytes, photo_id, caption, set_code, resp...}.
-static NSString *avtUploadJSON(NSString *url, NSString *caption){
+// caption rong -> random. Dung actToken() hien hanh (page avatar: set gActToken=page token TRUOC khi goi).
+// Tra NSDictionary {ok, step, bytes, photo_id, caption, up_code, set_code, resp...}.
+static NSDictionary *avtUploadResult(NSString *url, NSString *caption){
     NSString *src=[url hasPrefix:@"http"]?url:DEFAULT_AVT_URL;
     NSString *cap=caption.length?caption:randomCaption();
     NSInteger dc=0; NSData *img=downloadImage(src,&dc);
-    if (img.length<500) return jsonStr(@{@"ok":@NO,@"step":@"download",@"dl_code":@(dc),@"bytes":@(img.length),@"url":src});
+    if (img.length<500) return @{@"ok":@NO,@"step":@"download",@"dl_code":@(dc),@"bytes":@(img.length),@"url":src,@"caption":cap};
     NSInteger c1=0; NSString *r1=fbUploadPhotoData(img,NO,&c1);
     NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9]+)\"");
-    if (!pid.length) return jsonStr(@{@"ok":@NO,@"step":@"photos",@"up_code":@(c1),@"bytes":@(img.length),@"resp":(r1?:@"")});
+    if (!pid.length) return @{@"ok":@NO,@"step":@"photos",@"up_code":@(c1),@"bytes":@(img.length),@"caption":cap,@"resp":(r1?:@"")};
     NSInteger c2=0; NSString *r2=fbCall(@"POST",@"me/picture",@{@"photo":pid,@"caption":cap},&c2);
-    return jsonStr(@{@"ok":@(c2==200),@"step":@"done",@"bytes":@(img.length),@"photo_id":pid,@"caption":cap,@"set_code":@(c2),@"resp":(r2?:@"")});
+    return @{@"ok":@(c2==200),@"step":@"done",@"bytes":@(img.length),@"photo_id":pid,@"caption":cap,@"up_code":@(c1),@"set_code":@(c2),@"resp":(r2?:@"")};
+}
+static NSString *avtUploadJSON(NSString *url, NSString *caption){ return jsonStr(avtUploadResult(url,caption)); }
+// Format ket qua avtUploadResult thanh text hien UI (dung chung acc + page).
+static NSString *avtResultText(NSString *title, NSDictionary *r){
+    NSString *step=r[@"step"];
+    if ([step isEqualToString:@"download"])
+        return [NSString stringWithFormat:@"%@\n❌ Tải ảnh FAIL [HTTP %@] (%@ bytes)\n%@\n(kiểm URL / mạng LAN có tới không)", title, r[@"dl_code"], r[@"bytes"], r[@"url"]];
+    if ([step isEqualToString:@"photos"])
+        return [NSString stringWithFormat:@"%@\n(tải %@ bytes OK)\n❌ /me/photos FAIL [HTTP %@]\n%@", title, r[@"bytes"], r[@"up_code"], r[@"resp"]];
+    return [NSString stringWithFormat:@"%@ (tải %@ bytes)\nphoto_id=%@ [HTTP %@]\nset /me/picture [HTTP %@]\ncaption: %@\n%@\n\n=> %@",
+        title, r[@"bytes"], r[@"photo_id"], r[@"up_code"], r[@"set_code"], r[@"caption"], r[@"resp"], [r[@"ok"] boolValue]?@"✅ Đã set avatar":@"❌ Set thất bại"];
 }
 // /avt?url=<img>&caption=<cap> (ca 2 optional) -> up avatar, tra JSON ket qua.
 static NSString *buildAvt(NSString *path){ return avtUploadJSON(queryParam(path,@"url"), queryParam(path,@"caption")); }
@@ -1233,26 +1245,15 @@ static void startKeepAlive(void){
         });
     });
 }
-// Upload AVT: o Text = URL anh (CONG KHAI hoac SERVER LAN 192.168.*). App TU TAI anh (device-side,
-//   voi toi LAN) -> multipart /me/photos?published=false -> photo_id -> /me/picture photo=<id> (caption=o Object).
+// Upload AVT (acc): ô TRÊN = URL ảnh (công khai / server LAN 192.168.*), ô DƯỚI = caption.
+//   Dùng chung avtUploadResult() với HTTP /avt (XXTouch gọi được y hệt, có caption).
 - (void)doUploadAvt{
     [self.view endEditing:YES];
-    NSString *src=[self obj];                              // ô TRÊN = URL ảnh (link)
-    if (![src hasPrefix:@"http"]) src=DEFAULT_AVT_URL;     // bỏ trống => lấy ảnh LAN mặc định
-    NSString *cap=[self txt].length?[self txt]:randomCaption();   // ô DƯỚI = caption; bỏ trống => random
-    self.out.text=[NSString stringWithFormat:@"… Upload AVT\nB1: app tải ảnh từ %@\ncaption: %@", src, cap];
+    NSString *src=[self obj], *cap=[self txt];
+    self.out.text=[NSString stringWithFormat:@"… Upload AVT\nsrc: %@\ncaption: %@", src.length?src:@"(ảnh LAN mặc định)", cap.length?cap:@"(random)"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
-        NSInteger dc=0; NSData *img=downloadImage(src,&dc);
-        if (img.length<500){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Upload AVT\n❌ Tải ảnh FAIL [HTTP %ld] (%lu bytes)\n%@\n(kiểm URL/mạng LAN có tới không)",(long)dc,(unsigned long)img.length,src]; }); return; }
-        NSInteger c1=0; NSString *r1=fbUploadPhotoData(img,NO,&c1);
-        NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9]+)\"");
-        if (!pid.length){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Upload AVT\n(tải %lu bytes OK)\n❌ B2 upload /me/photos FAIL [HTTP %ld]\n%@",(unsigned long)img.length,(long)c1,r1]; }); return; }
-        NSDictionary *pr=@{@"photo":pid,@"caption":cap};
-        NSInteger c2=0; NSString *r2=fbCall(@"POST",@"me/picture",pr,&c2);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self.out.text=[NSString stringWithFormat:@"Upload AVT (tải %lu bytes)\nB2 photo_id=%@ [HTTP %ld]\nB3 set /me/picture [HTTP %ld]\n%@\n\n=> %@",
-                (unsigned long)img.length,pid,(long)c1,(long)c2,r2, (c2==200?@"✅ Đã set avatar":@"❌ Set thất bại")];
-        });
+        NSDictionary *r=avtUploadResult(src,cap);
+        dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=avtResultText(@"Upload AVT", r); });
     });
 }
 // Vao nhom: POST {GROUP_ID}/members member=<uid cua chinh acc>. group mo = vao luon; group can duyet = gui yeu cau (true).
@@ -1526,27 +1527,16 @@ static void startKeepAlive(void){
         });
     });
 }
-// Up AVT cho Page (page token): tai anh (o duoi = URL) -> multipart me/photos (=page) -> me/picture
+// Up AVT cho Page (page token): set gActToken=page token rồi dùng chung avtUploadResult() (me/photos=page).
 - (void)doAvtPage{
     if (!self.selTok.length){ [self toast:@"❌ Tải + chọn Page trước"]; return; }
-    NSString *src=[self obj];                              // ô TRÊN = URL ảnh
-    if (![src hasPrefix:@"http"]) src=DEFAULT_AVT_URL;     // bỏ trống => anh LAN mac dinh
-    NSString *cap=[self msg].length?[self msg]:randomCaption();   // ô DƯỚI = caption; bỏ trống => random
-    NSString *tok=self.selTok, *nm=self.selName;
+    NSString *src=[self obj], *cap=[self msg], *tok=self.selTok, *nm=self.selName;
     [self.view endEditing:YES];
-    self.out.text=[NSString stringWithFormat:@"… Up AVT Page %@\nB1: tải ảnh từ %@\ncaption: %@", nm, src, cap];
+    self.out.text=[NSString stringWithFormat:@"… Up AVT Page %@\nsrc: %@\ncaption: %@", nm, src.length?src:@"(ảnh LAN mặc định)", cap.length?cap:@"(random)"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
-        gActToken=tok;   // page token
-        NSInteger dc=0; NSData *img=downloadImage(src,&dc);
-        if (img.length<500){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Up AVT Page\n❌ Tải ảnh FAIL [HTTP %ld] (%lu bytes)\n%@",(long)dc,(unsigned long)img.length,src]; }); return; }
-        gActToken=tok; NSInteger c1=0; NSString *r1=fbUploadPhotoData(img,NO,&c1);   // me/photos = page khi dung page token
-        NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9]+)\"");
-        if (!pid.length){ dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=[NSString stringWithFormat:@"Up AVT Page\n(tải %lu bytes)\n❌ B2 me/photos FAIL [HTTP %ld]\n%@",(unsigned long)img.length,(long)c1,r1]; }); return; }
-        gActToken=tok; NSInteger c2=0; NSString *r2=fbCall(@"POST",@"me/picture",@{@"photo":pid,@"caption":cap},&c2);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self.out.text=[NSString stringWithFormat:@"Up AVT Page %@ (tải %lu bytes)\nphoto_id=%@ [HTTP %ld]\nset me/picture [HTTP %ld]\n%@\n\n=> %@",
-                nm,(unsigned long)img.length,pid,(long)c1,(long)c2,r2,(c2==200?@"✅ Đã set avatar Page":@"❌ Set thất bại")];
-        });
+        gActToken=tok;   // page token cho cả luồng
+        NSDictionary *r=avtUploadResult(src,cap);
+        dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=avtResultText([NSString stringWithFormat:@"Up AVT Page %@",nm], r); });
     });
 }
 @end

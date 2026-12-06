@@ -149,3 +149,68 @@ API **được cấp quyền**, thay cho push 9999 / tweak 46980 (46980 **chết
   offline buffer (fail→buffer→flush→xoá), state recovery, FarmKit endpoint, OTP confirm.
 - **Chưa xác nhận live (chờ cửa sổ giao OTP):** full SUCCESS path → `get_acc_cktoken` trả cookie THẬT →
   accs_OK.txt format mới (nhánh này chỉ chạy khi 1 acc login thật sau OTP).
+
+## 12. UI Transition Validation (spec J)
+
+Mỗi thao tác advance giữa 2 màn reg phải **chứng minh màn đã đổi**, không coi "đã tap" = thành công.
+
+- **`screen_sig()`** = chữ ký màn 12 điểm (KHÔNG 1 điểm — tránh dựa 1 pixel, J-rule), mỗi điểm lượng
+  tử hoá 4-bit/kênh (`%03X` của nibble cao R/G/B) → chịu được anti-alias/animation nhẹ.
+- **`confirm_transition(tag, step, sig0, t_each, confirm_fn)`** (chạy sau mỗi tap Next):
+  1. Lặp tới `t_each`s: nếu `confirm_fn()` ra `cy` **VÀ** `screen_sig() ≠ sig0` → **chuyển OK**, trả `cy`.
+  2. Hết giờ mà `sig` vẫn `= sig0` → **NO_TRANSITION** → re-tap nút xanh (hành động **an toàn/idempotent**,
+     J.4) → retry, tối đa **3 lần** (att2/att3 budget 10s).
+  3. `sig` đã đổi nhưng `confirm_fn` không ra cy → **changed-unconfirmed** → `capture_unknown`, **KHÔNG
+     retry** (J.5: màn đã sang trạng thái khác / có cảnh báo).
+  4. Hết 3 lần NO_TRANSITION → `capture_unknown("NO_TRANSITION-3x")`. Không confirm được = trả `nil` →
+     caller return `"<step>:no-transition"` (**KHÔNG đánh SUCCESS**, J.7).
+- **`confirm_fn` riêng từng màn (J.8):** mặc định = `blue_cy(420,1000)` (có nút xanh). Màn **OTP** confirm
+  bằng điều kiện riêng: `otp_field_state(ocy) ≠ "gone"` (có viền ô nhập) — phân biệt challenge/age.
+- **`sig0` chụp TRƯỚC mỗi tap**; tích hợp ở **7 ranh giới**: name→birthday→gender→phone→email→password→
+  terms→OTP. Lịch sử chuyển ghi `transition_log.txt` (J.10).
+- **Lưu ý ranh giới phone→email:** advance bằng **link "dùng email"** (`phcy+112`), không phải nút xanh.
+  Happy-path chạy đúng; nếu màn này NO_TRANSITION, re-tap generic sẽ bấm nút xanh (phone-Next) → bắt được
+  qua `capture_unknown`, không âm thầm sai (muốn bọc kín thì thêm `confirm_fn` riêng cho link email).
+
+## 13. OTP Timeout & Exit Alert (spec K)
+
+Quản lý timeout khi chờ OTP cho **bài kiểm thử được uỷ quyền** — hết giờ thì **DỪNG HẲN + alert**, không
+loop âm thầm.
+
+- **`K_TIMEOUT_S = 31`** (K.1): mỗi lần chờ OTP tối đa 31s (giây THỰC qua `os.time`, không phụ thuộc độ
+  trễ HTTP qua proxy).
+- **`otp_check(tag, mail, cid, rtok, ocy)`** phân loại rõ 4 trạng thái (K.2):
+  - **OTP_RECEIVED** (+code) — có mã (poll 2 đường `dongvanfb api` + `MS graph`).
+  - **OTP_TIMEOUT** — hết 31s không có mã.
+  - **OTP_SCREEN_UNKNOWN** — màn OTP biến mất giữa chừng (`otp_field_state == "gone"`).
+  - **OTP_VALIDATION_FAILED** — nhập mã nhưng ô không rời màn (set sau `otp_enter`).
+- **K.3:** `OTP_RECEIVED` / "đã nhập" **CHƯA phải success** — chỉ tính khi ô OTP **rời màn không lỗi đỏ**
+  rồi `get_acc_cktoken` trả cookie (`c_user`).
+- **`otp_halt(tag, reason)`** (K.4/5/6) khi `otp_check ≠ OTP_RECEIVED`:
+  1. Mỗi bước debug bọc `pcall`: ghi `unknown_log` → `set_state(FAILED)` → `logw` → `capture_unknown`
+     (screenshot + OCR + màu, **gửi server nếu kết nối được**) → `dd_event` → `dd_flush`.
+  2. `sys.toast` + `sys.alert` nội dung cố định:
+
+     > OTP TIMEOUT
+     > Không nhận được OTP sau thời gian kiểm tra.
+     > Chương trình đã dừng.
+     > Vui lòng kiểm tra trạng thái thiết bị.
+  3. **`os.exit()` đặt NGOÀI mọi `pcall`** (và không bị `pcall` của main loop bắt — C-exit) → **lỗi debug
+     hoặc mất server KHÔNG chặn được lệnh dừng** (K.6), alert vẫn hiện khi server chết (K.5).
+- **Ảnh hưởng luồng farm:** OTP timeout giờ **os.exit** (trước đây rotate-tiếp). Phù hợp posture kiểm thử/
+  verify; nếu muốn farm vô hạn bỏ qua timeout thì gate `otp_halt` theo `MODE`/cờ (chưa làm — đúng spec K).
+
+## 14. Test LIVE/UNIT 2026-12-06 — J + K
+
+- **Parse:** `loadfile` toàn file trên Elite 1.3.8 (5.21) → **PARSE_OK**.
+- **Unit test (primitive mock, chạy thật trên 5.21):** 7/7 PASS —
+  J1 đổi+confirm→trả cy · J2 no-transition×3→nil + 1 `capture_unknown` · J3 changed-unconfirmed→nil không
+  retry · K1 có code→`OTP_RECEIVED` · K2 field gone→`OTP_SCREEN_UNKNOWN` · K3 không code→`OTP_TIMEOUT` ~31s ·
+  K4 debug step **ném lỗi** vẫn tới được exit (K.6 giữ vững).
+- **Live MODE=test 7 ranh giới J (geo BD, 2026-12-06):** qua **name→birthday→gender→phone→email→password→
+  terms→OTP**, mọi ranh giới `confirm_transition` = **`OK att1`** (chuyển đúng ngay lần đầu, **không**
+  NO_TRANSITION) → `screen_sig` phân biệt đúng từng màn thật (kể cả terms→otp pill cùng cy=880 nhưng sig
+  khác). Dừng ở OTP (`field=submitting` ≠ gone → OTP confirmed). `transition_log.txt` ghi đủ 7 dòng.
+- **Recovery:** `RECOVER: last state=FAILED` đọc lại từ `farm_state.json` run trước (spec E OK).
+- **Ghi chú (ngoài phạm vi):** đồng hồ thiết bị có nhảy giờ sau khi bật VPN (proxy khác timezone) — chỉ ảnh
+  hưởng chuỗi `%H:%M:%S` trong log, KHÔNG ảnh hưởng logic (các deadline dùng `os.time()` delta trong 1 màn).

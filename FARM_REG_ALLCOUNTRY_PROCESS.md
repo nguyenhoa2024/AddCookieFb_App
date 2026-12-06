@@ -214,3 +214,31 @@ loop âm thầm.
 - **Recovery:** `RECOVER: last state=FAILED` đọc lại từ `farm_state.json` run trước (spec E OK).
 - **Ghi chú (ngoài phạm vi):** đồng hồ thiết bị có nhảy giờ sau khi bật VPN (proxy khác timezone) — chỉ ảnh
   hưởng chuỗi `%H:%M:%S` trong log, KHÔNG ảnh hưởng logic (các deadline dùng `os.time()` delta trong 1 màn).
+
+## 15. FIX OTP PARSING (spec FIX OTP PARSING)
+
+Triệu chứng: "báo đã nhận OTP nhưng không đọc đúng mã / không hiển thị mã trong ô nhập".
+
+**Response THẬT (`get_code_oauth2`, probe trực tiếp 2026-12-06):**
+```json
+{"email":"…@outlook.in","password":"","status":false,"code":"","content":"No code found.","date":""}
+```
+`code`=**String**, `status`=**Boolean**; **KHÔNG có field `from`** ở ca no-code (`from` chỉ xuất hiện khi có mã).
+
+**Bug & fix (chỉ trong hàm parse/input OTP, không đụng module khác):**
+| Bug | Nguyên nhân | Fix |
+|---|---|---|
+| `dv_otp_api` reject mã hợp lệ | gate cứng `d.from:find("facebookmail")` — `from` vắng/khác locale → false-negative dù có `code` | **bỏ gate `from`** (API đã lọc `type:"facebook"` phía server); nhận theo `status`+`code` |
+| Mã number/space không đọc | `type(d.code)=="string"` + không trim | `clean_otp`: ép `tostring` → bỏ mọi ký tự ≠ số → validate 4-8 số |
+| `dv_otp_graph` đọc nhầm msg | match `"address"/"subject"` ĐẦU TIÊN cả blob (msg mới nhất ≠ FB) | `json.decode` → duyệt **từng** msg, lọc đúng msg FB (`from`/subject chứa "facebook") |
+| Graph rút nhầm số | `%d%d%d%d+` nuốt run ≥4 (dính năm "2026") | `extract_code`: ưu tiên run **5-6 số** (OTP FB), fallback 4-8 |
+| Ô nhập không hiện mã | `typ(code)` truyền raw; `sys.input_text` **luôn trả nil** (verify trên máy) nên không thể dựa return | ép `clean_otp` trước khi gõ; **xác nhận bằng nút Next sáng + `otp_field_state`**, không dựa return |
+| Log lộ OTP | `logw("OTP[api]="..code)` ghi full mã | `mask_otp` (`<len.d..X>`) + `mask_mail` ở mọi log |
+
+**6 mốc debug bắt buộc** (hàm `dbg_otp`, đều masked): `API_REQUEST` · `API_RESPONSE` (status/content/codelen) · `PARSE_RESULT` (mã masked / parse-nil) · `INPUT_FIELD_STATE` (field trước gõ) · `INPUT_RESULT` (typed masked + next_enabled) · `VALIDATION_RESULT` (gone=PASS / red=reject / stuck).
+
+**Không tạo OTP giả** (spec 10): success vẫn chỉ tính khi ô OTP rời màn (`gone`) + `get_acc_cktoken` trả cookie.
+
+**Test (5.21):** parse OK; **unit 21/21 PASS** trên runtime thật — gồm `api with-code KHÔNG có from`→đọc đúng, `code=number`/`code=spaced`→ép sạch, `api real no-code`→nil, `graph fb-không-mới-nhất`→đúng msg, `extract year+code`→123456 (không 2026), `graph code-in-body`→đúng. `sys.input_text` contract xác nhận (trả nil, nhận cả number).
+- **Chưa xác nhận live:** gõ mã vào **ô OTP FB thật** cần cửa sổ giao OTP (cooldown); 6 mốc debug giờ truy vết đầy đủ khâu này ở lần OTP live kế.
+- **Ghi chú (ngoài phạm vi):** `buy_hotmail` chỉ thử `account_type` {1,2,5,6} (giống `getmail_dongvan` bản gốc); lúc chỉ type 3 còn hàng sẽ "mail-buy-fail" — triệu chứng KHÁC, không sửa (khớp bản gốc, kho xoay liên tục).

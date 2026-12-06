@@ -670,12 +670,39 @@ static volatile BOOL gFarmStop=NO, gFarmRunning=NO;
 // ============================================================================
 // PHAN 3: HTTP server 127.0.0.1:9090 (JSON) + audio keepalive (port RIENG, tranh dung 46980 cua tweak cu)
 // ============================================================================
+static NSString *jsonStr(id obj){
+    NSData *jd=[NSJSONSerialization dataWithJSONObject:obj options:0 error:nil];
+    return jd?[[NSString alloc] initWithData:jd encoding:NSUTF8StringEncoding]:@"{}";
+}
+// Lay 1 query param (?key=val&...) tu path, da percent-decode. Rong neu khong co.
+static NSString *queryParam(NSString *path, NSString *key){
+    NSRange q=[path rangeOfString:[key stringByAppendingString:@"="]];
+    if (q.location==NSNotFound) return @"";
+    NSString *v=[path substringFromIndex:q.location+key.length+1];
+    NSRange amp=[v rangeOfString:@"&"]; if (amp.location!=NSNotFound) v=[v substringToIndex:amp.location];
+    return [v stringByRemovingPercentEncoding]?:v;
+}
+// Up AVT dung chung cho UI (doUploadAvt) + HTTP (/avt): tai anh -> /me/photos?published=false
+// -> photo_id -> /me/picture photo=<id> caption=<cap>. url rong/khong http -> anh LAN mac dinh;
+// caption rong -> random. Tra JSON {ok, step, bytes, photo_id, caption, set_code, resp...}.
+static NSString *avtUploadJSON(NSString *url, NSString *caption){
+    NSString *src=[url hasPrefix:@"http"]?url:DEFAULT_AVT_URL;
+    NSString *cap=caption.length?caption:randomCaption();
+    NSInteger dc=0; NSData *img=downloadImage(src,&dc);
+    if (img.length<500) return jsonStr(@{@"ok":@NO,@"step":@"download",@"dl_code":@(dc),@"bytes":@(img.length),@"url":src});
+    NSInteger c1=0; NSString *r1=fbUploadPhotoData(img,NO,&c1);
+    NSString *pid=firstGroup(r1,@"\"id\"\\s*:\\s*\"([0-9]+)\"");
+    if (!pid.length) return jsonStr(@{@"ok":@NO,@"step":@"photos",@"up_code":@(c1),@"bytes":@(img.length),@"resp":(r1?:@"")});
+    NSInteger c2=0; NSString *r2=fbCall(@"POST",@"me/picture",@{@"photo":pid,@"caption":cap},&c2);
+    return jsonStr(@{@"ok":@(c2==200),@"step":@"done",@"bytes":@(img.length),@"photo_id":pid,@"caption":cap,@"set_code":@(c2),@"resp":(r2?:@"")});
+}
+// /avt?url=<img>&caption=<cap> (ca 2 optional) -> up avatar, tra JSON ket qua.
+static NSString *buildAvt(NSString *path){ return avtUploadJSON(queryParam(path,@"url"), queryParam(path,@"caption")); }
 static NSString *buildJSON(void){
     loadCookieToken(NO);        // throttle 15s, KHONG reset gActToken (page token giu nguyen khi farm poll)
     NSString *all=(gCookie.length||gToken.length)?[NSString stringWithFormat:@"%@|%@",gCookie,gToken]:@"";
     NSDictionary *o=@{ @"cookie":gCookie?:@"", @"token":gToken?:@"", @"all_cookie_token":all };
-    NSData *jd=[NSJSONSerialization dataWithJSONObject:o options:0 error:nil];
-    return jd?[[NSString alloc] initWithData:jd encoding:NSUTF8StringEncoding]:@"{}";
+    return jsonStr(o);
 }
 // Messenger: cookie doc tu file (binarycookies giong FB), token EAAAAA lay tu keychain theo c_user
 // cua Messenger (keychainToken loc prefix EAAAAA -> chi token first-party, bo token Messenger EAAG scope hep).
@@ -685,8 +712,7 @@ static NSString *buildMessengerJSON(void){
     NSString *tok=trimZDZD(keychainToken(cuserFromCookie(cookie))?:@"");
     NSString *all=(cookie.length||tok.length)?[NSString stringWithFormat:@"%@|%@",cookie,tok]:@"";
     NSDictionary *o=@{ @"uid":cuserFromCookie(cookie)?:@"", @"cookie":cookie?:@"", @"token":tok?:@"", @"all_cookie_token":all };
-    NSData *jd=[NSJSONSerialization dataWithJSONObject:o options:0 error:nil];
-    return jd?[[NSString alloc] initWithData:jd encoding:NSUTF8StringEncoding]:@"{}";
+    return jsonStr(o);
 }
 // Chan doan: xem FarmKit doc duoc nhung keychain item nao (Messenger token co reachable khong).
 static NSString *buildKCDump(void){
@@ -694,23 +720,14 @@ static NSString *buildKCDump(void){
     NSString *cookie=mc?readCookies([mc stringByAppendingPathComponent:@"Library/Cookies/Cookies.binarycookies"]):@"";
     NSString *tok=nil; NSString *dump=keychainDumpAndToken(cuserFromCookie(cookie),&tok);
     NSDictionary *o=@{ @"msgr_uid":cuserFromCookie(cookie)?:@"", @"msgr_token":tok?:@"", @"dump":dump?:@"" };
-    NSData *jd=[NSJSONSerialization dataWithJSONObject:o options:0 error:nil];
-    return jd?[[NSString alloc] initWithData:jd encoding:NSUTF8StringEncoding]:@"{}";
+    return jsonStr(o);
 }
 // /resolve?x=<link> -> resolve link (share/pfbid/profile/post...) ve id. Page NPE share link -> PROFILE uid cong khai
 // (vd /share/... -> 61597350982835). Logged-out (httpGetBody khong cookie). canonicalId chuan hoa bai group {owner}_{post}.
 static NSString *buildResolve(NSString *path){
-    NSString *x=@"";
-    NSRange q=[path rangeOfString:@"x="];
-    if (q.location!=NSNotFound){
-        x=[path substringFromIndex:q.location+2];
-        NSRange amp=[x rangeOfString:@"&"]; if (amp.location!=NSNotFound) x=[x substringToIndex:amp.location];
-        x=[x stringByRemovingPercentEncoding]?:x;
-    }
+    NSString *x=queryParam(path,@"x");
     NSString *rid = x.length ? canonicalId(resolveObject(x)) : @"";
-    NSDictionary *o=@{ @"input":x?:@"", @"id":rid?:@"" };
-    NSData *jd=[NSJSONSerialization dataWithJSONObject:o options:0 error:nil];
-    return jd?[[NSString alloc] initWithData:jd encoding:NSUTF8StringEncoding]:@"{}";
+    return jsonStr(@{ @"input":x?:@"", @"id":rid?:@"" });
 }
 static void sendResp(int fd, NSData *body){
     NSString *head=[NSString stringWithFormat:
@@ -739,7 +756,7 @@ static void serverLoop(void){
                 NSString *req=[NSString stringWithUTF8String:buf]?:@"", *path=@"/";
                 NSRange a=[req rangeOfString:@" "];
                 if (a.location!=NSNotFound){ NSString *r=[req substringFromIndex:a.location+1]; NSRange b=[r rangeOfString:@" "]; if(b.location!=NSNotFound) path=[r substringToIndex:b.location]; }
-                NSString *js = [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
+                NSString *js = [path hasPrefix:@"/avt"]?buildAvt(path) : [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
                 sendResp(c,[js dataUsingEncoding:NSUTF8StringEncoding]);
             }
             close(c);

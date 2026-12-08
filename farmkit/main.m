@@ -1352,6 +1352,8 @@ static void startKeepAlive(void){
     UIStackView *r3=[self row:@[ [self b:@"📝 Đăng bài" sel:@selector(doPost) color:green],
                                  [self b:@"💬 Comment" sel:@selector(doCmt) color:green],
                                  [self b:@"👍 Like" sel:@selector(doLk) color:green] ]];
+    UIStackView *rAll=[self row:@[ [self b:@"👍🔁 Like TẤT CẢ Page (xoay vòng)" sel:@selector(doLikeAll)
+                                       color:[UIColor colorWithRed:0.90 green:0.49 blue:0.13 alpha:1]] ]];
     UIStackView *r5=[self row:@[ [self b:@"➕ Follow" sel:@selector(doFollowP) color:green],
                                  [self b:@"↗️ Share bài" sel:@selector(doShareP) color:green] ]];
     UIStackView *r4=[self row:@[ [self b:@"🛡 Check AVT" sel:@selector(doCheckAvtPage) color:purple],
@@ -1365,7 +1367,7 @@ static void startKeepAlive(void){
     [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:150].active=YES;
 
     // Bọc UIScrollView => màn nhỏ (SE/6S) cuộn được, thanh trạng thái Page luôn hiện.
-    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.objF,self.msgF,r1,r2,r3,r5,r4,self.out]];
+    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.objF,self.msgF,r1,r2,r3,rAll,r5,r4,self.out]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=9;
     v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
@@ -1498,6 +1500,41 @@ static void startKeepAlive(void){
     [self runPEdge:@"Comment" method:@"POST" edge:@"/comments" params:@{@"message":[self msg]}]; }
 - (void)doLk{ [self runPEdge:@"Like" method:@"POST" edge:@"/likes" params:nil]; }
 - (void)doCustom{ [self runPEdge:@"GET custom" method:@"GET" edge:@"" params:nil]; }
+// Like XOAY VONG: like 1 object bang TAT CA page acc dang quan (moi page tu like).
+// Resolve+canonical 1 lan (1 page token), roi lap tung page: ep page token -> POST {obj}/likes.
+- (void)doLikeAll{
+    if (self.pages.count==0){ [self toast:@"❌ Bấm 'Tải danh sách Page' trước"]; return; }
+    NSString *raw=[self obj];
+    if (!raw.length){ [self toast:@"❌ Nhập Object (ID / link bài) vào ô trên"]; return; }
+    [self.view endEditing:YES];
+    NSArray *pgs=self.pages;
+    NSString *keep=self.selTok.length?self.selTok:gToken;   // tra lai token page dang chon sau khi xong
+    self.out.text=[NSString stringWithFormat:@"… Like xoay vòng %lu page\nObject: %@\n(đang chuẩn hoá link…)",(unsigned long)pgs.count,raw];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        gActToken=pgs[0][@"access_token"];                  // resolveObject logged-out; canonicalId GET bang page token
+        NSString *o=canonicalId(resolveObject(raw));
+        NSString *path=[o stringByAppendingString:@"/likes"];
+        NSMutableString *log=[NSMutableString stringWithFormat:@"👍🔁 Like xoay vòng %lu page\nObject: %@  →  %@\n\n",(unsigned long)pgs.count,raw,o];
+        NSInteger ok=0;
+        for (NSInteger i=0;i<(NSInteger)pgs.count;i++){
+            NSDictionary *p=pgs[i]; NSString *nm=p[@"name"]?:@"?";
+            gActToken=p[@"access_token"];
+            NSInteger code=0; NSString *res=fbCall(@"POST",path,nil,&code);
+            BOOL good=(code==200 && res && [res rangeOfString:@"true"].location!=NSNotFound);
+            if (good) ok++;
+            NSString *err=good?@"":(res.length>60?[res substringToIndex:60]:(res?:@""));
+            [log appendFormat:@"%@ %@  [HTTP %ld] %@\n", good?@"✅":@"❌", nm,(long)code,err];
+            NSString *snap=[log copy];
+            dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=snap; });
+            [NSThread sleepForTimeInterval:0.4];            // giãn nhẹ giữa các page
+        }
+        NSInteger okF=ok; NSString *fin=[log copy];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            gActToken=keep;
+            self.out.text=[NSString stringWithFormat:@"%@\n=> ✅ %ld/%lu page đã like", fin,(long)okF,(unsigned long)pgs.count];
+        });
+    });
+}
 // Follow: Page theo doi 1 uid/target (POST {obj}/subscribers, page token). Object = id/link.
 - (void)doFollowP{ [self runPEdge:@"Follow" method:@"POST" edge:@"/subscribers" params:nil]; }
 // Share bai: dang 1 link len feed CUA PAGE (me/feed link=, page token). Link o o TREN (raw), caption o DUOI.

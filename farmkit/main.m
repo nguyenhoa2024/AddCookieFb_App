@@ -741,7 +741,7 @@ static NSString *buildResolve(NSString *path){
     NSString *rid = x.length ? canonicalId(resolveObject(x)) : @"";
     return jsonStr(@{ @"input":x?:@"", @"id":rid?:@"" });
 }
-// Like/Follow XOAY VONG DUNG CHUNG (UI doLikeAll/doFollowAll + HTTP /likeall /followall):
+// Like/Follow XOAY VONG DUNG CHUNG (UI rotateAll: + HTTP /likeall /followall):
 // moi page acc dang quan tu POST {obj}{edge} (edge=/likes hoac /subscribers). pages=nil -> tu GET
 // me/accounts (acc token). Resolve+canonicalId object 1 LAN (page[0] token). Luu/khoi phuc gActToken.
 // Tra {ok,edge,object,resolved,total,ok_count,pages:[{name,id,code,ok,resp}]}.
@@ -1401,8 +1401,7 @@ static void startKeepAlive(void){
                                  [self b:@"💬 Comment" sel:@selector(doCmt) color:green],
                                  [self b:@"👍 Like" sel:@selector(doLk) color:green] ]];
     UIColor *orange=[UIColor colorWithRed:0.90 green:0.49 blue:0.13 alpha:1];
-    UIStackView *rAll=[self row:@[ [self b:@"👍🔁 Like TẤT CẢ Page" sel:@selector(doLikeAll) color:orange],
-                                   [self b:@"➕🔁 Follow TẤT CẢ Page" sel:@selector(doFollowAll) color:orange] ]];
+    UIStackView *rAll=[self row:@[ [self b:@"🔁 Xoay vòng TẤT CẢ Page (Like / Follow)" sel:@selector(doRotateMenu) color:orange] ]];
     UIStackView *r5=[self row:@[ [self b:@"➕ Follow" sel:@selector(doFollowP) color:green],
                                  [self b:@"↗️ Share bài" sel:@selector(doShareP) color:green] ]];
     UIStackView *r4=[self row:@[ [self b:@"🛡 Check AVT" sel:@selector(doCheckAvtPage) color:purple],
@@ -1549,9 +1548,21 @@ static void startKeepAlive(void){
     [self runPEdge:@"Comment" method:@"POST" edge:@"/comments" params:@{@"message":[self msg]}]; }
 - (void)doLk{ [self runPEdge:@"Like" method:@"POST" edge:@"/likes" params:nil]; }
 - (void)doCustom{ [self runPEdge:@"GET custom" method:@"GET" edge:@"" params:nil]; }
-// Like/Follow XOAY VONG (UI): dung chung loi pagesRotateResult() voi HTTP /likeall /followall.
-- (void)doLikeAll{ [self rotateAll:@"/likes" title:@"👍🔁 Like xoay vòng"]; }
-- (void)doFollowAll{ [self rotateAll:@"/subscribers" title:@"➕🔁 Follow xoay vòng"]; }
+// Like/Follow XOAY VONG (UI): 1 nut -> action sheet chon Like/Follow; dung chung loi
+// pagesRotateResult() voi HTTP /likeall /followall.
+- (void)doRotateMenu{
+    if (self.pages.count==0){ [self toast:@"❌ Bấm 'Tải danh sách Page' trước"]; return; }
+    if (![self obj].length){ [self toast:@"❌ Nhập Object (ID / link bài) vào ô trên"]; return; }
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"🔁 Xoay vòng tất cả Page"
+        message:[NSString stringWithFormat:@"%lu page sẽ thao tác với Object ở ô trên",(unsigned long)self.pages.count]
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    [ac addAction:[UIAlertAction actionWithTitle:@"👍 Like tất cả page" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self rotateAll:@"/likes" title:@"👍🔁 Like xoay vòng"]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"➕ Follow tất cả page" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self rotateAll:@"/subscribers" title:@"➕🔁 Follow xoay vòng"]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    ac.popoverPresentationController.sourceView=self.view;
+    ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2,self.view.bounds.size.height/2,1,1);
+    [self presentViewController:ac animated:YES completion:nil];
+}
 - (void)rotateAll:(NSString *)edge title:(NSString *)title{
     if (self.pages.count==0){ [self toast:@"❌ Bấm 'Tải danh sách Page' trước"]; return; }
     if (![self obj].length){ [self toast:@"❌ Nhập Object (ID / link bài) vào ô trên"]; return; }

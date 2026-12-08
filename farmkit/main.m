@@ -741,6 +741,54 @@ static NSString *buildResolve(NSString *path){
     NSString *rid = x.length ? canonicalId(resolveObject(x)) : @"";
     return jsonStr(@{ @"input":x?:@"", @"id":rid?:@"" });
 }
+// Like/Follow XOAY VONG DUNG CHUNG (UI doLikeAll/doFollowAll + HTTP /likeall /followall):
+// moi page acc dang quan tu POST {obj}{edge} (edge=/likes hoac /subscribers). pages=nil -> tu GET
+// me/accounts (acc token). Resolve+canonicalId object 1 LAN (page[0] token). Luu/khoi phuc gActToken.
+// Tra {ok,edge,object,resolved,total,ok_count,pages:[{name,id,code,ok,resp}]}.
+static NSDictionary *pagesRotateResult(NSArray *pages, NSString *rawObj, NSString *edge){
+    NSString *savedAct=gActToken;
+    NSString *raw=[(rawObj?:@"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if (!raw.length) return @{@"ok":@NO,@"error":@"empty_object",@"edge":edge};
+    if (!pages.count){                                  // chua co -> GET me/accounts bang acc token
+        gActToken=gToken;
+        NSInteger ac=0; NSString *ar=fbCall(@"GET",@"me/accounts?fields=id,name,access_token",nil,&ac);
+        NSMutableArray *ps=[NSMutableArray array];
+        NSData *jd=[ar dataUsingEncoding:NSUTF8StringEncoding];
+        id o=jd?[NSJSONSerialization JSONObjectWithData:jd options:0 error:nil]:nil;
+        id data=[o isKindOfClass:[NSDictionary class]]?o[@"data"]:nil;
+        if ([data isKindOfClass:[NSArray class]]) for (id p in data){ if ([p isKindOfClass:[NSDictionary class]] && p[@"access_token"]) [ps addObject:p]; }
+        pages=ps;
+    }
+    if (!pages.count){ gActToken=savedAct; return @{@"ok":@NO,@"error":@"no_pages",@"edge":edge}; }
+    gActToken=pages[0][@"access_token"];                 // resolveObject logged-out; canonicalId GET bang page token
+    NSString *oid=canonicalId(resolveObject(raw));
+    NSString *path=[oid stringByAppendingString:edge];
+    NSMutableArray *rows=[NSMutableArray array]; NSInteger okc=0;
+    for (NSDictionary *p in pages){
+        gActToken=p[@"access_token"];
+        NSInteger code=0; NSString *res=fbCall(@"POST",path,nil,&code);
+        BOOL ok=(code==200 && res && [res rangeOfString:@"true"].location!=NSNotFound);
+        if (ok) okc++;
+        [rows addObject:@{@"name":(p[@"name"]?:@"?"),@"id":(p[@"id"]?:@""),@"code":@(code),@"ok":@(ok),
+                          @"resp":(res.length>120?[res substringToIndex:120]:(res?:@""))}];
+        [NSThread sleepForTimeInterval:0.4];
+    }
+    gActToken=savedAct;
+    return @{@"ok":@(okc>0),@"edge":edge,@"object":raw,@"resolved":oid,
+             @"total":@(pages.count),@"ok_count":@(okc),@"pages":rows};
+}
+static NSString *pagesRotateJSON(NSString *rawObj, NSString *edge){ return jsonStr(pagesRotateResult(nil,rawObj,edge)); }
+static NSString *buildLikeAll(NSString *path){ return pagesRotateJSON(queryParam(path,@"obj"), @"/likes"); }
+static NSString *buildFollowAll(NSString *path){ return pagesRotateJSON(queryParam(path,@"obj"), @"/subscribers"); }
+// Format ket qua pagesRotateResult thanh text hien UI.
+static NSString *pagesRotateText(NSString *title, NSDictionary *r){
+    if ([r[@"error"] isEqualToString:@"empty_object"]) return [title stringByAppendingString:@"\n❌ Chưa nhập Object (ô trên)"];
+    if ([r[@"error"] isEqualToString:@"no_pages"])     return [title stringByAppendingString:@"\n❌ Acc không quản trị page nào"];
+    NSMutableString *s=[NSMutableString stringWithFormat:@"%@\nObject: %@  →  %@\n\n", title, r[@"object"], r[@"resolved"]];
+    for (NSDictionary *p in r[@"pages"]) [s appendFormat:@"%@ %@  [HTTP %@]\n", [p[@"ok"] boolValue]?@"✅":@"❌", p[@"name"], p[@"code"]];
+    [s appendFormat:@"\n=> ✅ %@/%@ page", r[@"ok_count"], r[@"total"]];
+    return s;
+}
 static void sendResp(int fd, NSData *body){
     NSString *head=[NSString stringWithFormat:
         @"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: %lu\r\nConnection: close\r\n\r\n",
@@ -768,7 +816,7 @@ static void serverLoop(void){
                 NSString *req=[NSString stringWithUTF8String:buf]?:@"", *path=@"/";
                 NSRange a=[req rangeOfString:@" "];
                 if (a.location!=NSNotFound){ NSString *r=[req substringFromIndex:a.location+1]; NSRange b=[r rangeOfString:@" "]; if(b.location!=NSNotFound) path=[r substringToIndex:b.location]; }
-                NSString *js = [path hasPrefix:@"/avt"]?buildAvt(path) : [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
+                NSString *js = [path hasPrefix:@"/avt"]?buildAvt(path) : [path hasPrefix:@"/likeall"]?buildLikeAll(path) : [path hasPrefix:@"/followall"]?buildFollowAll(path) : [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
                 sendResp(c,[js dataUsingEncoding:NSUTF8StringEncoding]);
             }
             close(c);
@@ -1352,8 +1400,9 @@ static void startKeepAlive(void){
     UIStackView *r3=[self row:@[ [self b:@"📝 Đăng bài" sel:@selector(doPost) color:green],
                                  [self b:@"💬 Comment" sel:@selector(doCmt) color:green],
                                  [self b:@"👍 Like" sel:@selector(doLk) color:green] ]];
-    UIStackView *rAll=[self row:@[ [self b:@"👍🔁 Like TẤT CẢ Page (xoay vòng)" sel:@selector(doLikeAll)
-                                       color:[UIColor colorWithRed:0.90 green:0.49 blue:0.13 alpha:1]] ]];
+    UIColor *orange=[UIColor colorWithRed:0.90 green:0.49 blue:0.13 alpha:1];
+    UIStackView *rAll=[self row:@[ [self b:@"👍🔁 Like TẤT CẢ Page" sel:@selector(doLikeAll) color:orange],
+                                   [self b:@"➕🔁 Follow TẤT CẢ Page" sel:@selector(doFollowAll) color:orange] ]];
     UIStackView *r5=[self row:@[ [self b:@"➕ Follow" sel:@selector(doFollowP) color:green],
                                  [self b:@"↗️ Share bài" sel:@selector(doShareP) color:green] ]];
     UIStackView *r4=[self row:@[ [self b:@"🛡 Check AVT" sel:@selector(doCheckAvtPage) color:purple],
@@ -1500,39 +1549,20 @@ static void startKeepAlive(void){
     [self runPEdge:@"Comment" method:@"POST" edge:@"/comments" params:@{@"message":[self msg]}]; }
 - (void)doLk{ [self runPEdge:@"Like" method:@"POST" edge:@"/likes" params:nil]; }
 - (void)doCustom{ [self runPEdge:@"GET custom" method:@"GET" edge:@"" params:nil]; }
-// Like XOAY VONG: like 1 object bang TAT CA page acc dang quan (moi page tu like).
-// Resolve+canonical 1 lan (1 page token), roi lap tung page: ep page token -> POST {obj}/likes.
-- (void)doLikeAll{
+// Like/Follow XOAY VONG (UI): dung chung loi pagesRotateResult() voi HTTP /likeall /followall.
+- (void)doLikeAll{ [self rotateAll:@"/likes" title:@"👍🔁 Like xoay vòng"]; }
+- (void)doFollowAll{ [self rotateAll:@"/subscribers" title:@"➕🔁 Follow xoay vòng"]; }
+- (void)rotateAll:(NSString *)edge title:(NSString *)title{
     if (self.pages.count==0){ [self toast:@"❌ Bấm 'Tải danh sách Page' trước"]; return; }
-    NSString *raw=[self obj];
-    if (!raw.length){ [self toast:@"❌ Nhập Object (ID / link bài) vào ô trên"]; return; }
+    if (![self obj].length){ [self toast:@"❌ Nhập Object (ID / link bài) vào ô trên"]; return; }
     [self.view endEditing:YES];
-    NSArray *pgs=self.pages;
-    NSString *keep=self.selTok.length?self.selTok:gToken;   // tra lai token page dang chon sau khi xong
-    self.out.text=[NSString stringWithFormat:@"… Like xoay vòng %lu page\nObject: %@\n(đang chuẩn hoá link…)",(unsigned long)pgs.count,raw];
+    NSArray *pgs=self.pages; NSString *raw=[self obj];
+    NSString *keep=self.selTok.length?self.selTok:gToken;   // tra token page dang chon sau khi xong
+    self.out.text=[NSString stringWithFormat:@"… %@ %lu page\nObject: %@\n(đang chạy…)", title,(unsigned long)pgs.count,raw];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
-        gActToken=pgs[0][@"access_token"];                  // resolveObject logged-out; canonicalId GET bang page token
-        NSString *o=canonicalId(resolveObject(raw));
-        NSString *path=[o stringByAppendingString:@"/likes"];
-        NSMutableString *log=[NSMutableString stringWithFormat:@"👍🔁 Like xoay vòng %lu page\nObject: %@  →  %@\n\n",(unsigned long)pgs.count,raw,o];
-        NSInteger ok=0;
-        for (NSInteger i=0;i<(NSInteger)pgs.count;i++){
-            NSDictionary *p=pgs[i]; NSString *nm=p[@"name"]?:@"?";
-            gActToken=p[@"access_token"];
-            NSInteger code=0; NSString *res=fbCall(@"POST",path,nil,&code);
-            BOOL good=(code==200 && res && [res rangeOfString:@"true"].location!=NSNotFound);
-            if (good) ok++;
-            NSString *err=good?@"":(res.length>60?[res substringToIndex:60]:(res?:@""));
-            [log appendFormat:@"%@ %@  [HTTP %ld] %@\n", good?@"✅":@"❌", nm,(long)code,err];
-            NSString *snap=[log copy];
-            dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=snap; });
-            [NSThread sleepForTimeInterval:0.4];            // giãn nhẹ giữa các page
-        }
-        NSInteger okF=ok; NSString *fin=[log copy];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            gActToken=keep;
-            self.out.text=[NSString stringWithFormat:@"%@\n=> ✅ %ld/%lu page đã like", fin,(long)okF,(unsigned long)pgs.count];
-        });
+        NSDictionary *r=pagesRotateResult(pgs,raw,edge);
+        NSString *txt=pagesRotateText(title,r);
+        dispatch_async(dispatch_get_main_queue(), ^{ gActToken=keep; self.out.text=txt; });
     });
 }
 // Follow: Page theo doi 1 uid/target (POST {obj}/subscribers, page token). Object = id/link.

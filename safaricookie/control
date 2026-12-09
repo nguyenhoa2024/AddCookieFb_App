@@ -1,0 +1,9 @@
+Package: com.hoaqn.safaricookie
+Name: FB Safari Cookie
+Version: 1.0.0
+Architecture: iphoneos-arm64e
+Description: Endpoint HTTP localhost 127.0.0.1:46982 trong MobileSafari - XXTouch day cookie FB vao -> Safari goc login san (WKHTTPCookieStore)
+Author: roothide
+Maintainer: roothide
+Section: Tweaks
+Depends: ellekit

@@ -1,0 +1,89 @@
+name: Build SafariCookie deb
+# Build RIENG tweak safaricookie (add cookie FB vao MobileSafari goc). KHONG dung toi
+# 3 deb da co (FBTokenLogin / FBTokenExport / nopastealerts) - khong make/repack chung,
+# chi scan de lam lai Packages index + them HoaQn.SafariCookie.deb.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'safaricookie/**'
+      - '.github/workflows/safaricookie.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup Theos
+        uses: Randomblock1/theos-action@v1
+      - name: Build safaricookie deb
+        run: |
+          set -o pipefail
+          make -C safaricookie clean || true
+          make -C safaricookie package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          cp "$(ls safaricookie/packages/*.deb | head -1)" safari.deb
+      - name: Repack + rebuild Sileo index (giu nguyen deb cu)
+        env:
+          CMSG: ${{ github.event.head_commit.message }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y dpkg-dev
+          SVER="1.1.$(git rev-list --count HEAD -- safaricookie)"
+          echo "SVER=$SVER" >> "$GITHUB_ENV"
+          echo "SafariCookie=$SVER"
+          # repack chi deb safari (version = so commit cham safaricookie)
+          rm -rf _repack
+          dpkg-deb -R safari.deb _repack
+          sed -i 's/^Architecture:.*/Architecture: iphoneos-arm64e/' _repack/DEBIAN/control
+          sed -i "s/^Version:.*/Version: $SVER/" _repack/DEBIAN/control
+          dpkg-deb -Zxz -b _repack HoaQn.SafariCookie.deb
+          rm -rf _repack safaricookie/packages safaricookie/.theos safari.deb build.log
+          # CHANGELOG (them dong, khong xoa cu)
+          printf '## %s — SafariCookie %s\n- %s\n\n' "$(date +%F)" "$SVER" "${CMSG:-update}" > CHANGELOG.new
+          cat CHANGELOG.md >> CHANGELOG.new 2>/dev/null || true
+          mv CHANGELOG.new CHANGELOG.md
+          # Packages: scan TAT CA .deb o root (deb cu doc nguyen, khong sua) + deb moi
+          dpkg-scanpackages -m . > Packages
+          gzip -9 -c Packages > Packages.gz
+          # packages_list.txt: liet ke 3 deb HoaQn (cu doc nguyen)
+          : > packages_list.txt
+          for d in HoaQn.FBTokenLogin.deb HoaQn.FBTokenExport.deb HoaQn.SafariCookie.deb; do
+            [ -f "$d" ] || continue
+            P=$(dpkg-deb -f "$d" Package); V=$(dpkg-deb -f "$d" Version)
+            A=$(dpkg-deb -f "$d" Architecture); D=$(dpkg-deb -f "$d" Description)
+            printf 'ii  %-56s %-25s %s %s\n' "$P" "$V" "$A" "$D" >> packages_list.txt
+          done
+          P5=$(md5sum Packages|cut -d' ' -f1);    PS=$(sha256sum Packages|cut -d' ' -f1);    PZ=$(wc -c <Packages)
+          G5=$(md5sum Packages.gz|cut -d' ' -f1); GS=$(sha256sum Packages.gz|cut -d' ' -f1); GZ=$(wc -c <Packages.gz)
+          cat > Release <<EOF
+          Origin: HoaQn Repo
+          Label: HoaQn Repo
+          Suite: stable
+          Version: 1.0
+          Codename: ios
+          Architectures: iphoneos-arm64e
+          Components: main
+          Description: AddCookieFb - FBTokenLogin + FBTokenExport + SafariCookie
+          Date: $(date -R)
+          MD5Sum:
+           $P5 $PZ Packages
+           $G5 $GZ Packages.gz
+          SHA256:
+           $PS $PZ Packages
+           $GS $GZ Packages.gz
+          EOF
+      - name: Commit (chi them deb moi + index)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f HoaQn.SafariCookie.deb Packages Packages.gz packages_list.txt Release CHANGELOG.md
+          git commit -m "CI: SafariCookie $SVER (them deb moi, khong dung deb cu)" || echo nothing
+          git push origin HEAD:main || true
+      - name: Purge jsDelivr
+        if: always()
+        run: |
+          B="https://purge.jsdelivr.net/gh/nguyenhoa2024/AddCookieFb_App@main"
+          for f in Release Packages Packages.gz HoaQn.SafariCookie.deb; do curl -s -o /dev/null "$B/$f" || true; done

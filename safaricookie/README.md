@@ -1,32 +1,35 @@
 # SafariCookie (com.hoaqn.safaricookie) — add cookie FB vao Safari GOC
 
-Tweak JB (ElleKit) inject vao **MobileSafari**. Mo endpoint HTTP loopback
-`127.0.0.1:46982`; XXTouch day chuoi cookie FB vao -> tweak ghi vao
-`WKHTTPCookieStore` cua `[WKWebsiteDataStore defaultDataStore]` (chinh la cookie
-jar Safari dung cho browsing thuong) + `NSHTTPCookieStorage` du phong. Sau do mo
-`https://www.facebook.com/` tren Safari la login san.
+Tweak JB (ElleKit) inject vao **MobileSafari**. Nhan chuoi cookie FB qua **clipboard**
+roi ghi vao `WKHTTPCookieStore` cua `[WKWebsiteDataStore defaultDataStore]` (chinh la
+cookie jar Safari dung cho browsing thuong) + `NSHTTPCookieStorage` du phong. Sau do mo
+`facebook.com` tren Safari la **login san**.
 
-## Vi sao duoc (HttpOnly khong chan)
-Trinh duyet **gui** cookie bat ke co co HttpOnly. FB xet session theo **gia tri**
-o server. Chi can tao dung `name=value` cho `.facebook.com`. HttpOnly chi cam JS
-*doc*, khong cam gui -> khong lien quan.
+## DA TEST LIVE (5.21 / iOS 15, 2026-12-09)
+- Inject xong: ca 4 cookie `c_user/xs/fr/datr` nam trong Safari `Cookies.binarycookies`
+  voi domain `.facebook.com`.
+- Mo FB web trong Safari -> **feed dang nhap** (status composer, badge thong bao). ✅
 
-## Dung (XXTouch)
+## Co che = CLIPBOARD (khong HTTP socket)
+Sandbox MobileSafari **chan listening socket** (test 5.248/iOS16: connect refused) nen
+KHONG dung endpoint HTTP. Clipboard chong-sandbox, chay moi iOS.
+**HttpOnly khong can:** trinh duyet gui cookie bat ke co co HttpOnly; FB xet theo gia tri
+o server. Chi can tao dung `name=value` cho `.facebook.com`.
+
+## Dung (XXTouch) — xem client `API_deb.lua`
+```lua
+pasteboard.write("FBCK:c_user=..;xs=..;fr=..;datr=..")  -- set clipboard TRUOC
+app.close("com.apple.mobilesafari"); sys.msleep(1200)
+app.run("com.apple.mobilesafari")                       -- %ctor +3s/+7s doc clipboard -> inject
+-- Mo FB web: PHAI go thanh dia chi (open_url bi universal-link -> app FB):
+--   app.open_url("https://example.com") ; tap thanh dia chi ; input_text("mbasic.facebook.com", true)
 ```
-GET http://127.0.0.1:46982/set?ck=<url-encoded "c_user=..;xs=..;fr=..;datr=..;sb=..">
-```
-Tra `OK <n>` (n = so cookie da set) hoac 503 (khong parse duoc). Xem client mau
-`API_deb.lua`. Clipboard fallback luc mo Safari: chuoi `FBCK:c_user=..;xs=..`.
 
-## Luong
-1. `app.run("com.apple.mobilesafari")` (Safari foreground -> endpoint len).
-2. Day cookie qua :46982.
-3. Mo `https://www.facebook.com/` -> load lai co cookie -> login.
+## Luu y
+- Tweak doc clipboard o `%ctor` -> can **(re)launch Safari** sau khi set clipboard.
+- `open_url`/`uiopen` toi facebook.com se mo **app Facebook** (universal-link), khong vao
+  Safari web -> phai GO thanh dia chi trong Safari.
+- Toa do thanh dia chi tuy may (6s/iOS15 750x1334: day y~1195).
 
-## CAN TEST LIVE
-`WKHTTPCookieStore` cua default store **co** phan anh vao tab Safari that khong la
-diem phai kiem tra tren may (giong cau hoi keychain ben FBTokenLogin). Neu khong
-dinh -> plan B: ghi thang cookie store file + restart WebKit networkprocess (root).
-
-Build/publish: CI `.github/workflows/build.yml` (theos-action) build chung voi
-FBTokenLogin + FBTokenExport, ra `HoaQn.SafariCookie.deb` trong repo Sileo.
+Build/publish: workflow rieng `.github/workflows/safaricookie.yml` (theos-action) — chi
+build deb nay, KHONG dung 3 deb cu; ra `HoaQn.SafariCookie.deb` trong repo Sileo.

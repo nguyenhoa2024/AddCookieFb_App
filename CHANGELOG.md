@@ -1,3 +1,12 @@
+## 2026-12-09 — SafariCookie 1.1.2
+- safaricookie: clipboard-only (bo socket chet trong sandbox Safari)
+
+Test live 5.21/iOS15: inject qua clipboard FBCK: -> WKHTTPCookieStore ->
+Safari web login that (4 cookie .facebook.com, feed logged-in). Socket :46982
+bi sandbox MobileSafari chan (5.248/iOS16 refused) -> bo, clipboard chong-sandbox.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
 ## 2026-12-09 — SafariCookie 1.1.1
 - safaricookie: tweak add cookie FB vao MobileSafari goc (deb rieng)
 

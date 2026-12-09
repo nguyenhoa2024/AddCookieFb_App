@@ -780,6 +780,21 @@ static NSDictionary *pagesRotateResult(NSArray *pages, NSString *rawObj, NSStrin
 static NSString *pagesRotateJSON(NSString *rawObj, NSString *edge){ return jsonStr(pagesRotateResult(nil,rawObj,edge)); }
 static NSString *buildLikeAll(NSString *path){ return pagesRotateJSON(queryParam(path,@"obj"), @"/likes"); }
 static NSString *buildFollowAll(NSString *path){ return pagesRotateJSON(queryParam(path,@"obj"), @"/subscribers"); }
+// Acc CA NHAN (gToken) thao tac object-scope: ep gActToken=gToken (khong phu thuoc page UI dang chon),
+// resolve+canonicalId obj roi {method} {oid}{edge}; luu/khoi phuc gActToken. Tra {ok,object,resolved,edge,code,resp}.
+static NSDictionary *accEdgeResult(NSString *rawObj, NSString *method, NSString *edge){
+    NSString *savedAct=gActToken;
+    NSString *raw=[(rawObj?:@"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if (!raw.length) return @{@"ok":@NO,@"error":@"empty_object",@"edge":edge};
+    gActToken=gToken;
+    NSString *oid=canonicalId(resolveObject(raw));
+    NSInteger code=0; NSString *res=fbCall(method,[oid stringByAppendingString:edge],nil,&code);
+    gActToken=savedAct;
+    BOOL ok=(code==200 && res && [res rangeOfString:@"true"].location!=NSNotFound);
+    return @{@"ok":@(ok),@"object":raw,@"resolved":oid,@"edge":edge,@"code":@(code),@"resp":(res?:@"")};
+}
+// /follow?obj=<id/link>: trang CA NHAN (acc dang login) follow target -> POST {obj}/subscribers.
+static NSString *buildFollow(NSString *path){ return jsonStr(accEdgeResult(queryParam(path,@"obj"), @"POST", @"/subscribers")); }
 // Format ket qua pagesRotateResult thanh text hien UI.
 static NSString *pagesRotateText(NSString *title, NSDictionary *r){
     if ([r[@"error"] isEqualToString:@"empty_object"]) return [title stringByAppendingString:@"\n❌ Chưa nhập Object (ô trên)"];
@@ -838,7 +853,7 @@ static void serverLoop(void){
                 NSString *req=[NSString stringWithUTF8String:buf]?:@"", *path=@"/";
                 NSRange a=[req rangeOfString:@" "];
                 if (a.location!=NSNotFound){ NSString *r=[req substringFromIndex:a.location+1]; NSRange b=[r rangeOfString:@" "]; if(b.location!=NSNotFound) path=[r substringToIndex:b.location]; }
-                NSString *js = [path hasPrefix:@"/checkavt"]?buildCheckAvt(path) : [path hasPrefix:@"/avt"]?buildAvt(path) : [path hasPrefix:@"/likeall"]?buildLikeAll(path) : [path hasPrefix:@"/followall"]?buildFollowAll(path) : [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
+                NSString *js = [path hasPrefix:@"/checkavt"]?buildCheckAvt(path) : [path hasPrefix:@"/avt"]?buildAvt(path) : [path hasPrefix:@"/likeall"]?buildLikeAll(path) : [path hasPrefix:@"/followall"]?buildFollowAll(path) : [path hasPrefix:@"/follow"]?buildFollow(path) : [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
                 sendResp(c,[js dataUsingEncoding:NSUTF8StringEncoding]);
             }
             close(c);

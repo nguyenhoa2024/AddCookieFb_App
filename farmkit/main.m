@@ -789,6 +789,28 @@ static NSString *pagesRotateText(NSString *title, NSDictionary *r){
     [s appendFormat:@"\n=> ✅ %@/%@ page", r[@"ok_count"], r[@"total"]];
     return s;
 }
+// Check AVT DUNG CHUNG (UI doCheckAvt/doCheckAvtPage + HTTP /checkavt): GET {who}?fields=picture
+// -> anh that nam album t39.30808 => co avatar. who da san sang (id / "me" / page id).
+// Tra {ok, object, has_avatar, picture_url, code, resp}.
+static NSDictionary *avtCheckResult(NSString *who){
+    NSString *w=who.length?who:@"me";
+    NSInteger code=0; NSString *res=fbCall(@"GET",[NSString stringWithFormat:@"%@?fields=picture",w],nil,&code);
+    BOOL has=(res && [res rangeOfString:@"t39.30808"].location!=NSNotFound);
+    NSString *pic=firstGroup(res,@"\"url\"\\s*:\\s*\"([^\"]+)\"");
+    if (pic.length) pic=[pic stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"];
+    return @{@"ok":@(code==200),@"object":w,@"has_avatar":@(has),@"picture_url":(pic?:@""),@"code":@(code),@"resp":(res?:@"")};
+}
+static NSString *avtCheckJSON(NSString *who){ return jsonStr(avtCheckResult(who)); }
+// /checkavt?obj=<id/link> (rong -> me). Resolve+canonicalId de link profile headless cung chay.
+static NSString *buildCheckAvt(NSString *path){
+    NSString *o=queryParam(path,@"obj"); if (!o.length) o=queryParam(path,@"id");
+    return avtCheckJSON(o.length?canonicalId(resolveObject(o)):@"me");
+}
+// Format Check AVT -> text hien UI (dung chung acc + page).
+static NSString *avtCheckText(NSString *title, NSDictionary *r){
+    return [NSString stringWithFormat:@"%@\n[HTTP %@]\n%@\n\n=> %@", title, r[@"code"], r[@"resp"],
+        [r[@"has_avatar"] boolValue]?@"✅ ĐÃ CÓ avatar (album t39.30808)":@"❌ CHƯA có avatar (silhouette) hoặc không đọc được"];
+}
 static void sendResp(int fd, NSData *body){
     NSString *head=[NSString stringWithFormat:
         @"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: %lu\r\nConnection: close\r\n\r\n",
@@ -816,7 +838,7 @@ static void serverLoop(void){
                 NSString *req=[NSString stringWithUTF8String:buf]?:@"", *path=@"/";
                 NSRange a=[req rangeOfString:@" "];
                 if (a.location!=NSNotFound){ NSString *r=[req substringFromIndex:a.location+1]; NSRange b=[r rangeOfString:@" "]; if(b.location!=NSNotFound) path=[r substringToIndex:b.location]; }
-                NSString *js = [path hasPrefix:@"/avt"]?buildAvt(path) : [path hasPrefix:@"/likeall"]?buildLikeAll(path) : [path hasPrefix:@"/followall"]?buildFollowAll(path) : [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
+                NSString *js = [path hasPrefix:@"/checkavt"]?buildCheckAvt(path) : [path hasPrefix:@"/avt"]?buildAvt(path) : [path hasPrefix:@"/likeall"]?buildLikeAll(path) : [path hasPrefix:@"/followall"]?buildFollowAll(path) : [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
                 sendResp(c,[js dataUsingEncoding:NSUTF8StringEncoding]);
             }
             close(c);
@@ -1285,12 +1307,8 @@ static void startKeepAlive(void){
     NSString *who=[self obj].length?[self obj]:@"me";
     self.out.text=[NSString stringWithFormat:@"… Check AVT: GET %@?fields=picture", who];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
-        NSInteger code=0; NSString *res=fbCall(@"GET",[NSString stringWithFormat:@"%@?fields=picture",who],nil,&code);
-        BOOL has=([res rangeOfString:@"t39.30808"].location!=NSNotFound);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self.out.text=[NSString stringWithFormat:@"Check AVT (%@)\n[HTTP %ld]\n%@\n\n=> %@", who, (long)code, res,
-                has?@"✅ ĐÃ CÓ avatar (album t39.30808)":@"❌ CHƯA có avatar (silhouette) hoặc không đọc được"];
-        });
+        NSString *txt=avtCheckText([NSString stringWithFormat:@"Check AVT (%@)",who], avtCheckResult(who));
+        dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=txt; });
     });
 }
 // Upload AVT (acc): ô TRÊN = URL ảnh (công khai / server LAN 192.168.*), ô DƯỚI = caption.
@@ -1597,12 +1615,8 @@ static void startKeepAlive(void){
     self.out.text=[NSString stringWithFormat:@"… Check AVT Page %@\nGET %@?fields=picture", nm, pid];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         gActToken=tok;
-        NSInteger code=0; NSString *res=fbCall(@"GET",[NSString stringWithFormat:@"%@?fields=picture",pid],nil,&code);
-        BOOL has=([res rangeOfString:@"t39.30808"].location!=NSNotFound);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self.out.text=[NSString stringWithFormat:@"Check AVT Page %@\n[HTTP %ld]\n%@\n\n=> %@", nm,(long)code,res,
-                has?@"✅ ĐÃ CÓ avatar":@"❌ CHƯA có avatar"];
-        });
+        NSString *txt=avtCheckText([NSString stringWithFormat:@"Check AVT Page %@",nm], avtCheckResult(pid));
+        dispatch_async(dispatch_get_main_queue(), ^{ self.out.text=txt; });
     });
 }
 // Up AVT cho Page (page token): set gActToken=page token rồi dùng chung avtUploadResult() (me/photos=page).

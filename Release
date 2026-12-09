@@ -5,11 +5,11 @@ Version: 1.0
 Codename: ios
 Architectures: iphoneos-arm64e
 Components: main
-Description: AddCookieFb - FBTokenLogin + FBTokenExport
-Date: Thu, 03 Dec 2026 07:55:29 +0000
+Description: AddCookieFb - FBTokenLogin + FBTokenExport + SafariCookie
+Date: Wed, 09 Dec 2026 15:55:05 +0000
 MD5Sum:
- 2669456bc22faea1a4a6c915d2fe5d91 1578 Packages
- 4dacbc8d3f1a015886a6538d14ee01be 832 Packages.gz
+ e235a3b65e97028545ce529f78966f85 2122 Packages
+ 64bc7e0139a7cb6ed508a04f36f9cd0f 1006 Packages.gz
 SHA256:
- 8b0001882c507e190f307c7bd6a218bdfbf194e18de00f610190f1a6260df69d 1578 Packages
- 5fcd6ba7c8a88b1597b177decff741bec65c589fdf9e981373f06944503fa7f2 832 Packages.gz
+ 042cf597368d65a2e6ccfb2aa51477c926f1d763f4308c29f25b273a9cbe39a6 2122 Packages
+ 7ceb0ebcd267df1c27ebaf8e81945c41686342a503ce6b71a575c1994dc84ea3 1006 Packages.gz

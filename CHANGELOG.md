@@ -1,3 +1,13 @@
+## 2026-12-09 — SafariCookie 1.1.1
+- safaricookie: tweak add cookie FB vao MobileSafari goc (deb rieng)
+
+- safaricookie/: dylib inject com.apple.mobilesafari, HTTP 127.0.0.1:46982
+  nhan cookie FB -> ghi WKHTTPCookieStore (default data store) + NSHTTPCookieStorage.
+- workflow rieng safaricookie.yml: chi build deb moi, KHONG dung 3 deb cu
+  (khong make/repack FBTokenLogin/FBTokenExport), chi scan lam lai Packages index.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
 ## 2026-12-03 — FBTokenLogin 1.1.7 / FBTokenExport 1.1.9
 - revert deb/tipa cu ve nguyen goc (khong dung) - hop nhat chuyen sang FBFarmKit
 

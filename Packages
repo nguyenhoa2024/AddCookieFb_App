@@ -47,3 +47,19 @@ Description: Inject FB session (token+datr+cookie) de login app Facebook khong c
 Author: roothide
 Name: FB Token Login
 
+Package: com.hoaqn.safaricookie
+Version: 1.1.1
+Architecture: iphoneos-arm64e
+Maintainer: roothide
+Installed-Size: 188
+Depends: ellekit
+Filename: ./HoaQn.SafariCookie.deb
+Size: 12872
+MD5sum: 57681dd6fdec1317806633c6459c55d5
+SHA1: 4eb9b8056e36b76b3513a9b20560ebe1d14cd965
+SHA256: de634265e73f7d4a0a152a3b38e827e0749848012e08586e976c2bf716a35c46
+Section: Tweaks
+Description: Endpoint HTTP localhost 127.0.0.1:46982 trong MobileSafari - XXTouch day cookie FB vao -> Safari goc login san (WKHTTPCookieStore)
+Author: roothide
+Name: FB Safari Cookie
+

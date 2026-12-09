@@ -741,6 +741,24 @@ static NSString *buildResolve(NSString *path){
     NSString *rid = x.length ? canonicalId(resolveObject(x)) : @"";
     return jsonStr(@{ @"input":x?:@"", @"id":rid?:@"" });
 }
+// Lay danh sach page acc dang quan tri (GET me/accounts, ep acc token, luu/khoi phuc gActToken).
+// Tra NSArray cac dict page (id,name,access_token[,category]). Dung chung: /pages + pagesRotateResult.
+static NSArray *fetchMyPages(NSString *fields){
+    NSString *savedAct=gActToken; gActToken=gToken;
+    NSInteger ac=0; NSString *ar=fbCall(@"GET",[NSString stringWithFormat:@"me/accounts?fields=%@",fields.length?fields:@"id,name,access_token"],nil,&ac);
+    gActToken=savedAct;
+    NSMutableArray *ps=[NSMutableArray array];
+    NSData *jd=[ar dataUsingEncoding:NSUTF8StringEncoding];
+    id o=jd?[NSJSONSerialization JSONObjectWithData:jd options:0 error:nil]:nil;
+    id data=[o isKindOfClass:[NSDictionary class]]?o[@"data"]:nil;
+    if ([data isKindOfClass:[NSArray class]]) for (id p in data){ if ([p isKindOfClass:[NSDictionary class]]) [ps addObject:p]; }
+    return ps;
+}
+// /pages: liet ke page acc dang quan tri. Tra {ok,total,pages:[{id,name,category,access_token}]}.
+static NSString *buildPages(void){
+    NSArray *ps=fetchMyPages(@"id,name,access_token,category");
+    return jsonStr(@{ @"ok":@(ps.count>0), @"total":@(ps.count), @"pages":ps });
+}
 // Like/Follow XOAY VONG DUNG CHUNG (UI rotateAll: + HTTP /likeall /followall):
 // moi page acc dang quan tu POST {obj}{edge} (edge=/likes hoac /subscribers). pages=nil -> tu GET
 // me/accounts (acc token). Resolve+canonicalId object 1 LAN (page[0] token). Luu/khoi phuc gActToken.
@@ -749,14 +767,9 @@ static NSDictionary *pagesRotateResult(NSArray *pages, NSString *rawObj, NSStrin
     NSString *savedAct=gActToken;
     NSString *raw=[(rawObj?:@"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
     if (!raw.length) return @{@"ok":@NO,@"error":@"empty_object",@"edge":edge};
-    if (!pages.count){                                  // chua co -> GET me/accounts bang acc token
-        gActToken=gToken;
-        NSInteger ac=0; NSString *ar=fbCall(@"GET",@"me/accounts?fields=id,name,access_token",nil,&ac);
+    if (!pages.count){                                  // chua co -> GET me/accounts (chi giu page co access_token)
         NSMutableArray *ps=[NSMutableArray array];
-        NSData *jd=[ar dataUsingEncoding:NSUTF8StringEncoding];
-        id o=jd?[NSJSONSerialization JSONObjectWithData:jd options:0 error:nil]:nil;
-        id data=[o isKindOfClass:[NSDictionary class]]?o[@"data"]:nil;
-        if ([data isKindOfClass:[NSArray class]]) for (id p in data){ if ([p isKindOfClass:[NSDictionary class]] && p[@"access_token"]) [ps addObject:p]; }
+        for (NSDictionary *p in fetchMyPages(@"id,name,access_token")) if (p[@"access_token"]) [ps addObject:p];
         pages=ps;
     }
     if (!pages.count){ gActToken=savedAct; return @{@"ok":@NO,@"error":@"no_pages",@"edge":edge}; }
@@ -853,7 +866,7 @@ static void serverLoop(void){
                 NSString *req=[NSString stringWithUTF8String:buf]?:@"", *path=@"/";
                 NSRange a=[req rangeOfString:@" "];
                 if (a.location!=NSNotFound){ NSString *r=[req substringFromIndex:a.location+1]; NSRange b=[r rangeOfString:@" "]; if(b.location!=NSNotFound) path=[r substringToIndex:b.location]; }
-                NSString *js = [path hasPrefix:@"/checkavt"]?buildCheckAvt(path) : [path hasPrefix:@"/avt"]?buildAvt(path) : [path hasPrefix:@"/likeall"]?buildLikeAll(path) : [path hasPrefix:@"/followall"]?buildFollowAll(path) : [path hasPrefix:@"/follow"]?buildFollow(path) : [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
+                NSString *js = [path hasPrefix:@"/checkavt"]?buildCheckAvt(path) : [path hasPrefix:@"/avt"]?buildAvt(path) : [path hasPrefix:@"/likeall"]?buildLikeAll(path) : [path hasPrefix:@"/followall"]?buildFollowAll(path) : [path hasPrefix:@"/follow"]?buildFollow(path) : [path hasPrefix:@"/pages"]?buildPages() : [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
                 sendResp(c,[js dataUsingEncoding:NSUTF8StringEncoding]);
             }
             close(c);

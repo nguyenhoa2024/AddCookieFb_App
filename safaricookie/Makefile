@@ -1,7 +1,7 @@
 export THEOS_PACKAGE_SCHEME = rootless
 TARGET := iphone:clang:latest:14.0
 ARCHS = arm64 arm64e
-INSTALL_TARGET_PROCESSES = MobileSafari
+INSTALL_TARGET_PROCESSES = MobileSafari Facebook
 
 include $(THEOS)/makefiles/common.mk
 

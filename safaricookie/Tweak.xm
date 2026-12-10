@@ -10,10 +10,17 @@
 // Vi sao CLIPBOARD (khong HTTP socket): sandbox MobileSafari CHAN listening socket
 // (test 5.248/iOS16: connect refused). Clipboard chong-sandbox, chay moi iOS.
 // HttpOnly khong can: trinh duyet gui cookie bat ke co co HttpOnly; FB xet gia tri o server.
-// AN TOAN: @try/@catch het, tuyet doi khong lam crash Safari.
+// AN TOAN: @try/@catch het, tuyet doi khong lam crash Safari/FB.
+//
+// v1.1.3 THEM nhanh APP FB (com.facebook.Facebook): cung kenh clipboard "FBCK:" nhung
+// inject COOKIE-ONLY (KHONG token) vao NSHTTPCookieStorage + ghi Documents/
+// FBAPISessionLoggedInUserIDCache = c_user -> TEST xem app co tu restore session /
+// tu doi cookie->token khong. KHONG keychain, KHONG token, KHONG dung 3 deb cu.
 #import <Foundation/Foundation.h>
 #import <WebKit/WebKit.h>
 #import <UIKit/UIKit.h>
+
+static BOOL gFBApp = NO;   // YES neu dang chay trong app Facebook (nhanh cookie-only no-token)
 
 // ---------- INJECT ----------
 // raw = "c_user=..;xs=..;fr=..;datr=..". Tra so cookie da parse (set bat dong bo tren main).
@@ -52,6 +59,25 @@ static NSUInteger injectCookies(NSString *raw) {
         } @catch (__unused NSException *e) {}
     });
     return cookies.count;
+}
+
+// ---------- INJECT APP FB (cookie-only, NO token) ----------
+// Dung injectCookies (NSHTTPCookieStorage + WK store) roi ghi LoggedInUserIDCache = c_user
+// lam tin hieu cho app FB tu restore session. KHONG ghi keychain, KHONG token.
+static NSUInteger injectFBApp(NSString *raw) {
+    NSUInteger n = injectCookies(raw);
+    @try {
+        NSString *cu = nil;
+        for (NSString *pair in [raw componentsSeparatedByString:@";"]) {
+            NSString *p = [pair stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            if ([p hasPrefix:@"c_user="]) { cu = [p substringFromIndex:7]; break; }
+        }
+        if (cu.length) {
+            NSString *f = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/FBAPISessionLoggedInUserIDCache"];
+            [cu writeToFile:f atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        }
+    } @catch (__unused NSException *e) {}
+    return n;
 }
 
 // ---------- TOAST ----------
@@ -114,18 +140,20 @@ static BOOL tryClipboard(void) {
         NSRange m = [cb rangeOfString:@"FBCK:"];
         if (m.location == NSNotFound) return NO;
         NSString *raw = [cb substringFromIndex:m.location + m.length];
-        NSUInteger n = injectCookies(raw);
+        NSUInteger n = gFBApp ? injectFBApp(raw) : injectCookies(raw);
         if (n == 0) return NO;
         @try { pb.string = @""; } @catch (__unused NSException *e) {}   // chay 1 lan
-        dispatch_async(dispatch_get_main_queue(), ^{
-            showToast([NSString stringWithFormat:@"🍪 Safari nhan %lu cookie FB\nmo facebook.com de login", (unsigned long)n]);
-        });
+        NSString *msg = gFBApp
+            ? [NSString stringWithFormat:@"🍪 FB app nhan %lu cookie (NO token)\nmo lai app de thu restore", (unsigned long)n]
+            : [NSString stringWithFormat:@"🍪 Safari nhan %lu cookie FB\nmo facebook.com de login", (unsigned long)n];
+        dispatch_async(dispatch_get_main_queue(), ^{ showToast(msg); });
         return YES;
     } @catch (__unused NSException *e) { return NO; }
 }
 
 %ctor {
     @autoreleasepool {
+        @try { gFBApp = [[[NSBundle mainBundle] bundleIdentifier] isEqualToString:@"com.facebook.Facebook"]; } @catch (__unused NSException *e) {}
         // Doc clipboard luc +3s va +7s (cho WebKit/data store san sang). Da inject thi khong lap.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{ if (!tryClipboard()) {

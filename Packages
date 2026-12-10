@@ -48,18 +48,18 @@ Author: roothide
 Name: FB Token Login
 
 Package: com.hoaqn.safaricookie
-Version: 1.1.2
+Version: 1.1.3
 Architecture: iphoneos-arm64e
 Maintainer: roothide
 Installed-Size: 188
 Depends: ellekit
 Filename: ./HoaQn.SafariCookie.deb
-Size: 10568
-MD5sum: 54c037fd576c7686a8cff85a17245bf3
-SHA1: 01fc617057b8b0039d1ce79d9423c4ead5809a78
-SHA256: e45f4234ff08311a77c73cab2fcc0a318280f24aa80a9be5062c480a158da626
+Size: 11476
+MD5sum: 93943fc70445d75a21784aa5b7b8be8f
+SHA1: 5ec2b93d73e8065b80fa29c2d4d92dbec926507c
+SHA256: 96fd1a3f3920b6e47cbe2e3e609d9026b18c64521dd177a9004534c10b6872c1
 Section: Tweaks
-Description: Inject cookie FB vao MobileSafari goc (Safari web login san). XXTouch set clipboard FBCK:<cookie> roi mo Safari -> ghi WKHTTPCookieStore. Da test live iOS15.
+Description: Inject cookie FB vao MobileSafari goc + nhanh TEST cookie-only vao app FB (no token). Kenh clipboard FBCK:<cookie>. Safari -> WKHTTPCookieStore; FB app -> NSHTTPCookieStorage + LoggedInUserIDCache (thu restore session khong token).
 Author: roothide
 Name: FB Safari Cookie
 

@@ -1,3 +1,14 @@
+## 2026-12-10 — SafariCookie 1.1.3
+- SafariCookie 1.1.3: them nhanh TEST cookie-only vao app FB (no token)
+
+- Tweak filter them com.facebook.Facebook; branch gFBApp trong %ctor.
+- Trong app FB: injectFBApp() ghi cookie vao NSHTTPCookieStorage +
+  Documents/FBAPISessionLoggedInUserIDCache = c_user, KHONG token/keychain.
+- Test xem app co tu restore session / doi cookie->token khong.
+- Khong dung 3 deb cu (FBTokenLogin/FBTokenExport/nopastealerts).
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
 ## 2026-12-09 — SafariCookie 1.1.2
 - safaricookie: clipboard-only (bo socket chet trong sandbox Safari)
 

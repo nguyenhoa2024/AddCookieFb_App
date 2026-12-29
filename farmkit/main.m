@@ -2070,8 +2070,20 @@ static void startKeepAlive(void){
             NSInteger gc=0;
             NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":uid,@"fields":fields,@"platform":@"facebook"},auth,&gc);
             NSString *code=farmStr(resp[@"code"]); if (!code.length) code=@"?";
-            id arrv=resp[@"data"]; NSArray *jobs=[arrv isKindOfClass:[NSArray class]]?arrv:nil;
+            id arrv=resp[@"data"];                                  // LIVE: data=ARRAY; spec cu: data.jobs -> nhan ca hai
+            NSArray *jobs=[arrv isKindOfClass:[NSArray class]]?arrv:([arrv isKindOfClass:[NSDictionary class]]&&[arrv[@"jobs"] isKindOfClass:[NSArray class]]?arrv[@"jobs"]:nil);
             if (!jobs.count){
+                NSString *gmsg=farmStr(resp[@"message"]);
+                if ([gmsg rangeOfString:@"cấu hình uid"].location!=NSNotFound){   // NEED_CONFIG -> config lai uid roi thu lai chinh page do
+                    tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":uid,@"platform":@"facebook"},auth,NULL);
+                    [self logln:[NSString stringWithFormat:@"⚙️ cấu hình lại UID · %@ (%@)",name,code]];
+                    [self sleepStop:3]; continue;
+                }
+                if ([gmsg rangeOfString:@"kiểm tra lại"].location!=NSNotFound){   // RECHECK -> acc dang cao lai: xoay page thi nhay page khac, don thi cho 90s
+                    [self logln:[NSString stringWithFormat:@"⏳ %@ đang kiểm tra lại%@", name, rot?@" → page kế":@" · nghỉ 90s"]];
+                    if (rot){ pidx++; [self sleepStop:3]; } else { [self sleepStop:90]; }
+                    continue;
+                }
                 [self logln:[NSString stringWithFormat:@"hết job · %@ (%@)%@", name, code, rot?@" → page kế":@" · nghỉ 12s"]];
                 if (rot){ pidx++; [self sleepStop:3]; } else { [self sleepStop:12]; }
                 continue;

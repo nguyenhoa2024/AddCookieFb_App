@@ -548,6 +548,15 @@ static NSString *farmStr(id v){
     if ([v isKindOfClass:[NSNumber class]]) return [v stringValue];
     return @"";
 }
+// UID acc chinh (profile dang login) de farm bang chinh acc: cookie c_user truoc, fallback me?fields=id.
+static NSString *farmSelfUid(void){
+    NSString *u=cuserFromCookie(gCookie);
+    if (u.length) return u;
+    NSString *saved=gActToken; gActToken=gToken;
+    NSInteger c=0; NSString *r=fbCall(@"GET",@"me?fields=id",nil,&c);
+    gActToken=saved;
+    return firstGroup(r,@"\"id\"\\s*:\\s*\"?([0-9]+)")?:@"";
+}
 // Bo hau to _all/_thailand/_us/_cmt -> action goc (commentfb|comment|like|love|care|haha|wow|sad|angry|follow|share)
 static NSString *farmBaseAction(NSString *a){
     NSString *s=a?:@""; NSArray *suf=@[@"_all",@"_thailand",@"_us",@"_cmt"]; BOOL ch=YES;
@@ -839,6 +848,65 @@ static NSString *avtCheckText(NSString *title, NSDictionary *r){
     return [NSString stringWithFormat:@"%@\n[HTTP %@]\n%@\n\n=> %@", title, r[@"code"], r[@"resp"],
         [r[@"has_avatar"] boolValue]?@"✅ ĐÃ CÓ avatar (album t39.30808)":@"❌ CHƯA có avatar (silhouette) hoặc không đọc được"];
 }
+// ===== FULL API: thao tac FB DON qua HTTP (token acc mac dinh; dung chung resolve+canonicalId) =====
+// /comment?obj=<id/link>&msg=<text>
+static NSString *buildComment(NSString *path){
+    NSString *raw=queryParam(path,@"obj"); if (!raw.length) raw=queryParam(path,@"id");
+    NSString *msg=queryParam(path,@"msg"); if (!msg.length) msg=queryParam(path,@"message");
+    if (!raw.length) return jsonStr(@{@"ok":@NO,@"error":@"empty_object"});
+    NSString *saved=gActToken; gActToken=gToken;
+    NSString *oid=canonicalId(resolveObject(raw));
+    NSInteger code=0; NSString *res=fbCall(@"POST",[oid stringByAppendingString:@"/comments"],@{@"message":(msg?:@"")},&code);
+    gActToken=saved;
+    return jsonStr(@{@"ok":@(code==200),@"object":raw,@"resolved":(oid?:@""),@"message":(msg?:@""),@"code":@(code),@"resp":(res?:@"")});
+}
+// /like?obj=<id/link>  (acc ca nhan like, dung accEdgeResult)
+static NSString *buildLike(NSString *path){
+    NSString *o=queryParam(path,@"obj"); if (!o.length) o=queryParam(path,@"id");
+    return jsonStr(accEdgeResult(o,@"POST",@"/likes"));
+}
+// /react?obj=<id/link>&type=LIKE|LOVE|CARE|HAHA|WOW|SAD|ANGRY
+static NSString *buildReact(NSString *path){
+    NSString *raw=queryParam(path,@"obj"); if (!raw.length) raw=queryParam(path,@"id");
+    NSString *type=[queryParam(path,@"type") uppercaseString]; if (!type.length) type=@"LIKE";
+    if (!raw.length) return jsonStr(@{@"ok":@NO,@"error":@"empty_object"});
+    NSString *saved=gActToken; gActToken=gToken;
+    NSString *oid=canonicalId(resolveObject(raw));
+    NSInteger code=0; NSString *res=fbCall(@"POST",[oid stringByAppendingString:@"/reactions"],@{@"type":type},&code);
+    gActToken=saved;
+    BOOL ok=(code==200 && res && [res rangeOfString:@"true"].location!=NSNotFound);
+    return jsonStr(@{@"ok":@(ok),@"object":raw,@"resolved":(oid?:@""),@"type":type,@"code":@(code),@"resp":(res?:@"")});
+}
+// /share?link=<link>&msg=<text>  (dang len tuong acc + tu check co link preview theo ladder URL)
+static NSString *buildShare(NSString *path){
+    NSString *link=queryParam(path,@"link"); if (!link.length) link=queryParam(path,@"obj");
+    NSString *msg=queryParam(path,@"msg"); if (!msg.length) msg=queryParam(path,@"message");
+    if (!link.length) return jsonStr(@{@"ok":@NO,@"error":@"empty_link"});
+    NSString *saved=gActToken; gActToken=gToken;
+    NSString *r=shareAndCheck(link, msg.length?msg:randomCaption());
+    gActToken=saved;
+    return jsonStr(@{@"ok":@([r hasPrefix:@"✅"]),@"link":link,@"result":(r?:@"")});
+}
+// /custom?method=GET|POST|DELETE&path=<graph_path>&<k=v...>  passthrough TOAN BO Graph.
+// Token acc mac dinh; tok=page -> giu token page UI dang chon. Moi param khac -> query(GET)/body(POST).
+static NSString *buildCustom(NSString *path){
+    NSString *method=[queryParam(path,@"method") uppercaseString]; if (!method.length) method=@"GET";
+    NSString *ep=queryParam(path,@"path"); if (!ep.length) ep=queryParam(path,@"ep");
+    if (!ep.length) return jsonStr(@{@"ok":@NO,@"error":@"missing_path"});
+    NSMutableDictionary *pr=[NSMutableDictionary dictionary];
+    NSRange q=[path rangeOfString:@"?"];
+    if (q.location!=NSNotFound) for (NSString *kv in [[path substringFromIndex:q.location+1] componentsSeparatedByString:@"&"]){
+        NSRange e=[kv rangeOfString:@"="]; if (e.location==NSNotFound) continue;
+        NSString *k=[kv substringToIndex:e.location];
+        if ([k isEqualToString:@"method"]||[k isEqualToString:@"path"]||[k isEqualToString:@"ep"]||[k isEqualToString:@"tok"]) continue;
+        pr[k]=[[kv substringFromIndex:e.location+1] stringByRemovingPercentEncoding]?:@"";
+    }
+    NSString *saved=gActToken;
+    if (![queryParam(path,@"tok") isEqualToString:@"page"]) gActToken=gToken;
+    NSInteger code=0; NSString *res=fbCall(method,ep,pr.count?pr:nil,&code);
+    gActToken=saved;
+    return jsonStr(@{@"ok":@(code>=200&&code<300),@"method":method,@"path":ep,@"code":@(code),@"resp":(res?:@"")});
+}
 static void sendResp(int fd, NSData *body){
     NSString *head=[NSString stringWithFormat:
         @"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: %lu\r\nConnection: close\r\n\r\n",
@@ -866,7 +934,7 @@ static void serverLoop(void){
                 NSString *req=[NSString stringWithUTF8String:buf]?:@"", *path=@"/";
                 NSRange a=[req rangeOfString:@" "];
                 if (a.location!=NSNotFound){ NSString *r=[req substringFromIndex:a.location+1]; NSRange b=[r rangeOfString:@" "]; if(b.location!=NSNotFound) path=[r substringToIndex:b.location]; }
-                NSString *js = [path hasPrefix:@"/checkavt"]?buildCheckAvt(path) : [path hasPrefix:@"/avt"]?buildAvt(path) : [path hasPrefix:@"/likeall"]?buildLikeAll(path) : [path hasPrefix:@"/followall"]?buildFollowAll(path) : [path hasPrefix:@"/follow"]?buildFollow(path) : [path hasPrefix:@"/pages"]?buildPages() : [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
+                NSString *js = [path hasPrefix:@"/checkavt"]?buildCheckAvt(path) : [path hasPrefix:@"/avt"]?buildAvt(path) : [path hasPrefix:@"/likeall"]?buildLikeAll(path) : [path hasPrefix:@"/like"]?buildLike(path) : [path hasPrefix:@"/followall"]?buildFollowAll(path) : [path hasPrefix:@"/follow"]?buildFollow(path) : [path hasPrefix:@"/comment"]?buildComment(path) : [path hasPrefix:@"/react"]?buildReact(path) : [path hasPrefix:@"/share"]?buildShare(path) : [path hasPrefix:@"/custom"]?buildCustom(path) : [path hasPrefix:@"/pages"]?buildPages() : [path hasPrefix:@"/resolve"]?buildResolve(path) : [path hasPrefix:@"/messenger"]?buildMessengerJSON() : [path hasPrefix:@"/kcdump"]?buildKCDump() : buildJSON();
                 sendResp(c,[js dataUsingEncoding:NSUTF8StringEncoding]);
             }
             close(c);
@@ -886,6 +954,13 @@ static NSData *makeSilentWav(void){
     char *z=calloc(dataLen,1); [d appendBytes:z length:dataLen]; free(z);
     return d;
 }
+// Phat lai audio im lang sau khi bi ngat (cuoc goi/Siri) -> app khong bi treo o nen.
+static void keepAliveResume(void){
+    @try{
+        [[AVAudioSession sharedInstance] setActive:YES error:nil];
+        if (gKeepAlive && !gKeepAlive.isPlaying){ [gKeepAlive prepareToPlay]; [gKeepAlive play]; }
+    }@catch(__unused NSException *ex){}
+}
 static void startKeepAlive(void){
     @try{
         NSError *e=nil;
@@ -894,6 +969,9 @@ static void startKeepAlive(void){
         gKeepAlive=[[AVAudioPlayer alloc] initWithData:makeSilentWav() error:&e];
         gKeepAlive.numberOfLoops=-1; gKeepAlive.volume=0.0;
         [gKeepAlive prepareToPlay]; [gKeepAlive play];
+        [[NSNotificationCenter defaultCenter] addObserverForName:AVAudioSessionInterruptionNotification object:nil queue:nil usingBlock:^(NSNotification *n){
+            if ([n.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue]==AVAudioSessionInterruptionTypeEnded) keepAliveResume();
+        }];
     }@catch(__unused NSException *ex){}
 }
 
@@ -1662,8 +1740,8 @@ static void startKeepAlive(void){
 @end
 
 // ============================================================================
-// PHAN 5: FarmVC - Trang FARM JOB (Trao Doi Tuong Tac). Chon page -> Cau hinh UID -> Chay Job -> Dung.
-//   Farm DANH NGHIA PAGE: moi thao tac dung PAGE TOKEN (gActToken=selTok), uid = uid/link page farm.
+// PHAN 5: FarmVC - Trang FARM JOB (Trao Doi Tuong Tac). Chon Page/Acc -> Cau hinh UID -> Chay Job -> Dung.
+//   Farm bang PAGE TOKEN (gActToken=selTok) HOAC ACC CHINH (gToken, uid=profile). Acc chinh cmt/like bai nguoi khac OK; page thi 403.
 // ============================================================================
 @implementation FarmVC
 - (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
@@ -1687,9 +1765,9 @@ static void startKeepAlive(void){
 - (void)toggleUnit{ self.delayMin=!self.delayMin; [self.unitBtn setTitle:(self.delayMin?@"Phút ⇄":@"Giây ⇄") forState:0]; [self toast:self.delayMin?@"Delay tính theo PHÚT":@"Delay tính theo GIÂY"]; }
 - (void)toggleRotate{
     self.rotatePages=!self.rotatePages;
-    [self.rotBtn setTitle:(self.rotatePages?@"🔄 Xoay page: BẬT":@"🔄 Xoay page: TẮT") forState:0];
+    [self.rotBtn setTitle:(self.rotatePages?@"🔄 Xoay Acc+Page: BẬT":@"🔄 Xoay Acc+Page: TẮT") forState:0];
     self.rotBtn.backgroundColor=self.rotatePages?[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1]:[UIColor colorWithWhite:0.45 alpha:1];
-    [self toast:self.rotatePages?@"Xoay vòng TẤT CẢ page trên máy (theo admin id) sau mỗi lượt":@"Tắt xoay — chỉ farm page đang chọn"];
+    [self toast:self.rotatePages?@"Xoay vòng Acc chính + TẤT CẢ page sau mỗi lượt":@"Tắt xoay — chỉ farm đối tượng đang chọn"];
     [self showStatus];
 }
 - (void)toggleReactCmt{
@@ -1779,7 +1857,7 @@ static void startKeepAlive(void){
     self.tokF=[self f:@"🔑 TDTT API token  (Bearer xxx|yyy) — lưu máy, KHÔNG lên git"];
     self.tokF.text=tdttToken();
     [self.tokF addTarget:self action:@selector(tokChanged) forControlEvents:UIControlEventEditingChanged];  // tu luu NGAY khi go -> dong app mo lai khong hoi
-    self.uidF=[self f:@"🆔 UID / link profile page farm (tuỳ chọn — Cấu hình UID tự lấy page trên máy)"];
+    self.uidF=[self f:@"🆔 UID / link (trống = dùng 👤 Acc chính hoặc Page đang chọn)"];
     self.countF=[self f:@"🔁 Số lần (0=∞)"]; self.countF.keyboardType=UIKeyboardTypeNumberPad;
     self.delayF=[self f:@"⏱ Delay"]; self.delayF.keyboardType=UIKeyboardTypeDecimalPad;
     self.unitBtn=[self b:@"Giây ⇄" sel:@selector(toggleUnit) color:gray];
@@ -1788,8 +1866,8 @@ static void startKeepAlive(void){
     drow.axis=UILayoutConstraintAxisHorizontal; drow.spacing=6; drow.alignment=UIStackViewAlignmentCenter;
     [self.delayF.widthAnchor constraintEqualToAnchor:self.countF.widthAnchor].active=YES;   // 2 o rong bang nhau, nut don vi co dinh
 
-    self.rotBtn=[self b:@"🔄 Xoay page: TẮT" sel:@selector(toggleRotate) color:gray];
-    UIStackView *r0=[self row:@[ [self b:@"📄 Chọn Page" sel:@selector(doPickPage) color:purple], self.rotBtn ]];
+    self.rotBtn=[self b:@"🔄 Xoay Acc+Page: TẮT" sel:@selector(toggleRotate) color:gray];
+    UIStackView *r0=[self row:@[ [self b:@"📄 Chọn Page/Acc" sel:@selector(doPickPage) color:purple], self.rotBtn ]];
     UIStackView *r1=[self row:@[ [self b:@"⚙️ Cấu hình UID" sel:@selector(doConfig) color:green],
                                  [self b:@"▶️ Chạy Job" sel:@selector(doRun) color:fbblue],
                                  [self b:@"⏹ Dừng" sel:@selector(doStop) color:red] ]];
@@ -1823,7 +1901,7 @@ static void startKeepAlive(void){
     [self.cmtBtn.heightAnchor constraintEqualToConstant:34].active=YES;
     [self.cmtBtn.widthAnchor constraintEqualToConstant:150].active=YES;
     self.reactOnCmt=NO;                                     // mac dinh tha reaction/like vao BAI
-    self.reactCmtBtn=[self b:@"👍 Reaction/Like: vào BÀI" sel:@selector(toggleReactCmt) color:[UIColor colorWithWhite:0.45 alpha:1]];
+    self.reactCmtBtn=[self b:@"👍 Reaction/Like: vào BÀI" sel:@selector(toggleReactCmt) color:gray];
     UIButton *casinoBtn=[self b:@"🎰 Sửa từ khoá casino (chặn cmt cờ bạc)" sel:@selector(doEditCasino) color:gray];
     UILabel *tHdr=[UILabel new]; tHdr.text=@"Loại tương tác:";
     tHdr.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; tHdr.textColor=[UIColor colorWithWhite:0.33 alpha:1];
@@ -1858,7 +1936,7 @@ static void startKeepAlive(void){
         [v.trailingAnchor constraintEqualToAnchor:cg.trailingAnchor constant:-10],
         [v.widthAnchor constraintEqualToAnchor:fg.widthAnchor constant:-20] ]];
     [self showStatus];
-    self.out.text=@"1) Dán TDTT token — TỰ LƯU ngay khi gõ (mở lại không hỏi).\n2) '⚙️ Cấu hình UID' — tự lấy MỌI page trên máy + đăng ký (lần đầu / qua 24h).\n3) '📄 Chọn Page farm' → '▶️ Chạy Job'.  Farm dùng PAGE TOKEN.";
+    self.out.text=@"1) Dán TDTT token — TỰ LƯU ngay khi gõ (mở lại không hỏi).\n2) '⚙️ Cấu hình UID' — tự lấy acc chính + MỌI page rồi đăng ký (lần đầu / qua 24h).\n3) '📄 Chọn Page/Acc' (có 👤 Acc chính) → '▶️ Chạy Job'. Bật 🔄 Xoay = farm acc + mọi page.";
     UITapGestureRecognizer *kb=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissKb)];
     kb.cancelsTouchesInView=NO; [self.view addGestureRecognizer:kb];   // tap ra ngoai = tat ban phim
 }
@@ -1879,7 +1957,7 @@ static void startKeepAlive(void){
     NSString *tk=tdttToken();
     NSString *pg;
     if (gFarmRunning && self.curFarmPage.length) pg=[NSString stringWithFormat:@"🔄 %@",self.curFarmPage];   // dang farm (xoay page) -> hien page hien tai + so page
-    else if (self.rotatePages && self.pages.count) pg=[NSString stringWithFormat:@"🔄 xoay %lu page",(unsigned long)self.pages.count];
+    else if (self.rotatePages && self.pages.count) pg=[NSString stringWithFormat:@"🔄 Acc + %lu page",(unsigned long)self.pages.count];
     else pg=self.selTok.length?[NSString stringWithFormat:@"🟢 %@ (id=%@, token %lu)",self.selName,self.selId,(unsigned long)self.selTok.length]:@"⚪️ chưa chọn";
     self.status.text=[NSString stringWithFormat:@"TDTT token: %@  •  %@\nPage farm: %@",
         tk.length?[NSString stringWithFormat:@"%lu ký tự",(unsigned long)tk.length]:@"(chưa nhập)",
@@ -1924,7 +2002,8 @@ static void startKeepAlive(void){
     });
 }
 - (void)presentPagePicker{
-    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Chọn Page farm" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Chọn Page / Acc farm" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [ac addAction:[UIAlertAction actionWithTitle:@"👤 Acc chính (profile)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setSelfTarget]; }]];
     for (NSInteger i=0;i<(NSInteger)self.pages.count;i++){
         NSDictionary *p=self.pages[i]; NSInteger idx=i;
         [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@  (%@)",p[@"name"],p[@"category"]?:@"?"] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setPageIdx:idx]; }]];
@@ -1942,6 +2021,16 @@ static void startKeepAlive(void){
     if (![self trim:self.uidF.text].length) self.uidF.text=self.selId;   // mac dinh uid = admin id; user co the thay bang profile uid/link
     [self showStatus];
     [self toast:[@"✅ " stringByAppendingString:self.selName]];
+}
+// Chon ACC CHINH (profile) lam doi tuong farm: token acc goc + uid profile. Acc comment/like bai nguoi khac OK (page thi 403).
+- (void)setSelfTarget{
+    if (!gToken.length) refreshToken();
+    NSString *u=farmSelfUid();
+    if (!gToken.length || !u.length){ [self toast:@"❌ Chưa lấy được acc chính (FB chưa login?)"]; return; }
+    self.selId=u; self.selName=@"Acc chính"; self.selTok=gToken;
+    gActToken=gToken; gActLabel=@"Acc chính";
+    self.uidF.text=u;
+    [self showStatus]; [self toast:@"✅ Farm bằng Acc chính (profile)"];
 }
 - (BOOL)saveTokOrWarn{
     setTdttToken([self trim:self.tokF.text]); [self showStatus];
@@ -1966,7 +2055,9 @@ static void startKeepAlive(void){
         dispatch_async(dispatch_get_main_queue(), ^{ self.pages=ps; [self showStatus]; });   // nap cho picker Chon Page luon
         // tap hop UID can config = TAT CA page tren may + uid nhap tay (resolve link) neu chua co
         NSMutableArray *tg=[NSMutableArray array];
-        for (NSDictionary *p in ps){ NSString *pid=farmStr(p[@"id"]); if (pid.length) [tg addObject:@[pid, p[@"name"]?:@"?"]]; }
+        NSString *selfU=farmSelfUid();                          // + acc chinh (profile): farm bang chinh acc
+        if (selfU.length) [tg addObject:@[selfU,@"Acc chính"]];
+        for (NSDictionary *p in ps){ NSString *pid=farmStr(p[@"id"]); if (pid.length && ![pid isEqualToString:selfU]) [tg addObject:@[pid, p[@"name"]?:@"?"]]; }
         if (manual.length){
             NSString *uid=manual;
             if ([manual rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound){ NSString *r=resolveObject(manual); if (r.length) uid=r; }
@@ -1974,13 +2065,13 @@ static void startKeepAlive(void){
             if (!dup) [tg addObject:@[uid,@"(nhập tay)"]];
         }
         if (tg.count==0){ [self logln:[NSString stringWithFormat:@"[HTTP %ld] ❌ Acc không quản trị page nào trên máy.\n%@",(long)c0,res]]; if (self.selTok.length) gActToken=self.selTok; return; }
-        [self logln:[NSString stringWithFormat:@"⚙️ CẤU HÌNH UID — %lu page trên máy:",(unsigned long)tg.count]];
+        [self logln:[NSString stringWithFormat:@"⚙️ CẤU HÌNH UID — %lu đối tượng (acc chính + page):",(unsigned long)tg.count]];
         for (NSArray *t in tg){
             NSInteger c=0; NSDictionary *rp=tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":t[0],@"platform":@"facebook"},auth,&c);
             [self logln:[NSString stringWithFormat:@"• %@ (%@) → [HTTP %ld] success=%@ %@", t[1], t[0], (long)c, farmStr(rp[@"success"]), farmStr(rp[@"message"])]];
             [NSThread sleepForTimeInterval:0.6];
         }
-        [self logln:@"✅ Xong cấu hình UID (các page trên máy đã đăng ký)."];
+        [self logln:@"✅ Xong cấu hình UID (acc chính + page đã đăng ký)."];
         if (self.selTok.length) gActToken=self.selTok;          // tra lai page dang chon (neu co) cho farm
     });
 }
@@ -2031,12 +2122,17 @@ static void startKeepAlive(void){
     if (![self saveTokOrWarn]) return;
     if (gFarmRunning){ [self toast:@"⚠️ Farm đang chạy"]; return; }
     BOOL rot=self.rotatePages;
-    NSArray *pages=rot?[self.pages copy]:nil;
+    NSArray *pages=nil;
     if (rot){
-        if (pages.count==0){ [self toast:@"❌ Bấm 'Chọn Page' / 'Cấu hình UID' để nạp danh sách page trước"]; return; }
+        NSMutableArray *rl=[NSMutableArray array];                       // xoay: Acc chinh (profile) TRUOC + tat ca page
+        NSString *sU=farmSelfUid();
+        if (sU.length && gToken.length) [rl addObject:@{@"id":sU,@"name":@"Acc chính",@"access_token":gToken}];
+        [rl addObjectsFromArray:(self.pages?:@[])];
+        pages=[rl copy];
+        if (pages.count==0){ [self toast:@"❌ Bấm 'Chọn Page/Acc' / 'Cấu hình UID' để nạp danh sách trước"]; return; }
     } else {
-        if (!self.selTok.length){ [self toast:@"❌ Chọn Page farm (hoặc bật Xoay page)"]; return; }
-        if (![self trim:self.uidF.text].length){ [self toast:@"❌ Nhập UID/link page farm"]; return; }
+        if (!self.selTok.length){ [self toast:@"❌ Chọn Page / Acc farm (hoặc bật Xoay)"]; return; }
+        if (![self trim:self.uidF.text].length){ [self toast:@"❌ Nhập UID/link, hoặc chọn Acc chính"]; return; }
     }
     NSString *raw=[self trim:self.uidF.text];
     NSInteger cnt=self.countF.text.integerValue;            // <=0 = chay den khi Dung
@@ -2221,6 +2317,7 @@ static void startKeepAlive(void){
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{ serverLoop(); });
     return YES;
 }
+- (void)applicationDidBecomeActive:(UIApplication *)a{ keepAliveResume(); }
 @end
 int main(int argc,char*argv[]){
     @autoreleasepool{ return UIApplicationMain(argc,argv,nil,NSStringFromClass([AppDelegate class])); }

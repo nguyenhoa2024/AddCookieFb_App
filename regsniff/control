@@ -1,6 +1,6 @@
 Package: com.hoaqn.fbregsniff
 Name: FB Reg Sniff
-Version: 1.0.0
+Version: 1.0.1
 Architecture: iphoneos-arm64e
 Description: Log JSON request/response reg cua app Facebook (research, read-only)
 Author: roothide

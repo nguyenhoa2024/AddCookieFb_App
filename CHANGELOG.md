@@ -1,3 +1,11 @@
+## FBRegSniff 1.0.x — 2026-12-29 (research, ko phải app)
+- Thêm sink `fb_api_capture.log`: hook NSJSONSerialization bắt API TƯƠNG TÁC
+  (like/react/comment/follow/share/story/group) — lọc keyword + size <6KB để
+  bỏ telemetry. Phục vụ lấy API chuẩn FB thật trên máy 5.21 (roothide, FB v589)
+  rồi tích hợp vào nút TIPA. Deploy: scp dylib+plist vào /var/jb/usr/lib/TweakInject/.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
 ## v1.0.76 — FBFarmKit 2026-12-29
 - FIX crash "mở là văng": ép `farmkit/Makefile` ARCHS=arm64 (bỏ arm64e).
   theos-action@v1 (ko ghim) build thất thường ra binary arm64e-only →

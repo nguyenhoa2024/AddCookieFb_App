@@ -14,7 +14,9 @@
 
 static NSString *gLogPath;       // reg JSON log
 static NSString *gAttestPath;    // attest/crypto log
+static NSString *gApiPath;       // API tuong tac (like/react/cmt/share/story/group) log
 static long gBytes = 0;
+static long gApiBytes = 0;
 static const long kCap = 4L*1024*1024;   // tran 4MB thi ngung ghi
 
 // ---------- REG JSON (NSJSONSerialization) ----------
@@ -47,10 +49,40 @@ static void regLog(NSString *tag, NSData *data){
     }@catch(__unused NSException *e){}
 }
 
+// ---------- API TUONG TAC (like/react/cmt/follow/share/story/group) ----------
+// Loc rieng cac GraphQL mutation/variables tuong tac (nho, RASP-safe cung tang JSON).
+// Telemetry/pigeon thuong >6KB -> loai bang size; chi giu payload tuong tac nho.
+static BOOL apiRelevant(NSString *low){
+    static NSArray *kw;
+    if (!kw) kw = @[@"feedback_id", @"feedback_reaction", @"reaction_type", @"ufi",
+                    @"comment_create", @"commentcreate", @"add_comment", @"inline_comment",
+                    @"subscribe", @"follow_mutation", @"reshare", @"share_mutation",
+                    @"sharesheet", @"storyviewer", @"story_bucket", @"bucket_id",
+                    @"group_join", @"groupjoin", @"join_group", @"membership",
+                    @"og_action", @"doc_id", @"friendly_name"];
+    for (NSString *k in kw) if ([low rangeOfString:k].location != NSNotFound) return YES;
+    return NO;
+}
+static void apiLog(NSData *data){
+    @try{
+        if (gApiBytes > kCap || data.length < 40 || data.length > 6000) return;   // bo telemetry to
+        NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        if (!s.length || !apiRelevant(s.lowercaseString)) return;
+        NSString *entry = [NSString stringWithFormat:@"\n===== %@ | %lu bytes =====\n%@\n",
+                           [NSDate date], (unsigned long)data.length, s];
+        NSData *ed = [entry dataUsingEncoding:NSUTF8StringEncoding];
+        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:gApiPath];
+        if (fh){ [fh seekToEndOfFile]; [fh writeData:ed]; [fh closeFile]; }
+        else   { [ed writeToFile:gApiPath atomically:YES]; }
+        gApiBytes += ed.length;
+    }@catch(__unused NSException *e){}
+}
+
 %hook NSJSONSerialization
 + (NSData *)dataWithJSONObject:(id)obj options:(NSJSONWritingOptions)opt error:(NSError **)err {
     NSData *d = %orig;
     regLog(@"REQ", d);
+    apiLog(d);
     return d;
 }
 + (id)JSONObjectWithData:(NSData *)data options:(NSJSONReadingOptions)opt error:(NSError **)err {
@@ -143,6 +175,7 @@ static void attestLog(NSString *fmt, ...){
         gDocs       = docs;
         gLogPath    = [docs stringByAppendingPathComponent:@"fb_reg_capture.log"];
         gAttestPath = [docs stringByAppendingPathComponent:@"fb_attest_capture.log"];
+        gApiPath    = [docs stringByAppendingPathComponent:@"fb_api_capture.log"];
         attestLog(@"=== FBRegSniff attest hook loaded; DCAppAttestService class=%@ ===",
                   objc_getClass("DCAppAttestService") ? @"FOUND" : @"nil");
     }

@@ -1004,7 +1004,8 @@ static void startKeepAlive(void){
 @property(strong) UIButton *unitBtn;                             // toggle don vi delay
 @property(assign) BOOL delayMin;                                 // NO=giay (mac dinh), YES=phut
 @property(strong) UIButton *rotBtn;                              // toggle xoay vong page
-@property(assign) BOOL rotatePages;                              // YES=xoay het page tren may sau moi luot
+@property(assign) BOOL rotatePages;                              // YES=xoay vong sau moi luot
+@property(assign) BOOL rotIncludeSelf;                           // khi xoay: YES=Acc chinh + tat ca page; NO=CHI tat ca page
 @property(strong) NSArray *typeDefs;                             // @[@[nhan, field],...] loai tuong tac
 @property(strong) NSMutableSet *farmTypes;                       // field dang chon -> get-jobs chi lay cac loai nay
 @property(strong) NSMutableArray *typeBtns;                      // nut chip de doi mau khi toggle
@@ -1763,12 +1764,22 @@ static void startKeepAlive(void){
 - (NSString *)trim:(NSString *)s{ return [(s?:@"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]; }
 - (void)dismissKb{ [self.view endEditing:YES]; }
 - (void)toggleUnit{ self.delayMin=!self.delayMin; [self.unitBtn setTitle:(self.delayMin?@"Phút ⇄":@"Giây ⇄") forState:0]; [self toast:self.delayMin?@"Delay tính theo PHÚT":@"Delay tính theo GIÂY"]; }
+- (void)applyRotUI{   // nhan + mau nut Xoay theo trang thai (tat / Acc+Page / chi Page)
+    NSString *t=!self.rotatePages?@"🔄 Xoay: TẮT":(self.rotIncludeSelf?@"🔄 Xoay: Acc+Page":@"🔄 Xoay: Chỉ Page");
+    [self.rotBtn setTitle:t forState:0];
+    self.rotBtn.backgroundColor=self.rotatePages?[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1]:[UIColor colorWithWhite:0.45 alpha:1];
+}
 - (void)toggleRotate{
     self.rotatePages=!self.rotatePages;
-    [self.rotBtn setTitle:(self.rotatePages?@"🔄 Xoay Acc+Page: BẬT":@"🔄 Xoay Acc+Page: TẮT") forState:0];
-    self.rotBtn.backgroundColor=self.rotatePages?[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1]:[UIColor colorWithWhite:0.45 alpha:1];
+    if (self.rotatePages) self.rotIncludeSelf=YES;      // bam nhanh = Acc chinh + TAT CA page (dung picker de chon chi page)
+    [self applyRotUI];
     [self toast:self.rotatePages?@"Xoay vòng Acc chính + TẤT CẢ page sau mỗi lượt":@"Tắt xoay — chỉ farm đối tượng đang chọn"];
     [self showStatus];
+}
+- (void)setRotateAll:(BOOL)withSelf{                    // tu picker: bat xoay (co/khong gom acc chinh)
+    self.rotatePages=YES; self.rotIncludeSelf=withSelf;
+    [self applyRotUI]; [self showStatus];
+    [self toast:withSelf?@"✅ Xoay Acc chính + TẤT CẢ page":@"✅ Xoay CHỈ tất cả Page (không gồm acc)"];
 }
 - (void)toggleReactCmt{
     self.reactOnCmt=!self.reactOnCmt;
@@ -1866,7 +1877,7 @@ static void startKeepAlive(void){
     drow.axis=UILayoutConstraintAxisHorizontal; drow.spacing=6; drow.alignment=UIStackViewAlignmentCenter;
     [self.delayF.widthAnchor constraintEqualToAnchor:self.countF.widthAnchor].active=YES;   // 2 o rong bang nhau, nut don vi co dinh
 
-    self.rotBtn=[self b:@"🔄 Xoay Acc+Page: TẮT" sel:@selector(toggleRotate) color:gray];
+    self.rotBtn=[self b:@"🔄 Xoay: TẮT" sel:@selector(toggleRotate) color:gray];
     UIStackView *r0=[self row:@[ [self b:@"📄 Chọn Page/Acc" sel:@selector(doPickPage) color:purple], self.rotBtn ]];
     UIStackView *r1=[self row:@[ [self b:@"⚙️ Cấu hình UID" sel:@selector(doConfig) color:green],
                                  [self b:@"▶️ Chạy Job" sel:@selector(doRun) color:fbblue],
@@ -1936,7 +1947,7 @@ static void startKeepAlive(void){
         [v.trailingAnchor constraintEqualToAnchor:cg.trailingAnchor constant:-10],
         [v.widthAnchor constraintEqualToAnchor:fg.widthAnchor constant:-20] ]];
     [self showStatus];
-    self.out.text=@"1) Dán TDTT token — TỰ LƯU ngay khi gõ (mở lại không hỏi).\n2) '⚙️ Cấu hình UID' — tự lấy acc chính + MỌI page rồi đăng ký (lần đầu / qua 24h).\n3) '📄 Chọn Page/Acc' (có 👤 Acc chính) → '▶️ Chạy Job'. Bật 🔄 Xoay = farm acc + mọi page.";
+    self.out.text=@"1) Dán TDTT token — TỰ LƯU ngay khi gõ (mở lại không hỏi).\n2) '⚙️ Cấu hình UID' — tự lấy acc chính + MỌI page rồi đăng ký (lần đầu / qua 24h).\n3) '📄 Chọn Page/Acc' → chọn 1 trong: 👤 Acc chính · 1 Page · 🔄 Tất cả Page · 🔄 Acc chính + tất cả Page → '▶️ Chạy Job'.";
     UITapGestureRecognizer *kb=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissKb)];
     kb.cancelsTouchesInView=NO; [self.view addGestureRecognizer:kb];   // tap ra ngoai = tat ban phim
 }
@@ -1957,7 +1968,7 @@ static void startKeepAlive(void){
     NSString *tk=tdttToken();
     NSString *pg;
     if (gFarmRunning && self.curFarmPage.length) pg=[NSString stringWithFormat:@"🔄 %@",self.curFarmPage];   // dang farm (xoay page) -> hien page hien tai + so page
-    else if (self.rotatePages && self.pages.count) pg=[NSString stringWithFormat:@"🔄 Acc + %lu page",(unsigned long)self.pages.count];
+    else if (self.rotatePages) pg=[NSString stringWithFormat:@"🔄 xoay %@%lu page",self.rotIncludeSelf?@"Acc + ":@"",(unsigned long)self.pages.count];
     else pg=self.selTok.length?[NSString stringWithFormat:@"🟢 %@ (id=%@, token %lu)",self.selName,self.selId,(unsigned long)self.selTok.length]:@"⚪️ chưa chọn";
     self.status.text=[NSString stringWithFormat:@"TDTT token: %@  •  %@\nPage farm: %@",
         tk.length?[NSString stringWithFormat:@"%lu ký tự",(unsigned long)tk.length]:@"(chưa nhập)",
@@ -2004,6 +2015,8 @@ static void startKeepAlive(void){
 - (void)presentPagePicker{
     UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Chọn Page / Acc farm" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     [ac addAction:[UIAlertAction actionWithTitle:@"👤 Acc chính (profile)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setSelfTarget]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"🔄 Tất cả Page — xoay (%lu, không gồm acc)",(unsigned long)self.pages.count] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setRotateAll:NO]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"🔄 Acc chính + tất cả Page — xoay (%lu)",(unsigned long)self.pages.count] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setRotateAll:YES]; }]];
     for (NSInteger i=0;i<(NSInteger)self.pages.count;i++){
         NSDictionary *p=self.pages[i]; NSInteger idx=i;
         [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@  (%@)",p[@"name"],p[@"category"]?:@"?"] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setPageIdx:idx]; }]];
@@ -2018,6 +2031,7 @@ static void startKeepAlive(void){
     NSDictionary *p=self.pages[i];
     self.selId=farmStr(p[@"id"]); self.selName=p[@"name"]?:@"?"; self.selTok=p[@"access_token"];
     gActToken=self.selTok; gActLabel=[@"Page: " stringByAppendingString:self.selName];
+    self.rotatePages=NO; [self applyRotUI];                               // chon 1 page = tat xoay
     if (![self trim:self.uidF.text].length) self.uidF.text=self.selId;   // mac dinh uid = admin id; user co the thay bang profile uid/link
     [self showStatus];
     [self toast:[@"✅ " stringByAppendingString:self.selName]];
@@ -2033,6 +2047,7 @@ static void startKeepAlive(void){
             if (!u.length){ [self toast:@"❌ Chưa lấy được acc chính (FB chưa login?)"]; return; }
             self.selId=u; self.selName=@"Acc chính"; self.selTok=gToken;
             gActToken=gToken; gActLabel=@"Acc chính";
+            self.rotatePages=NO; [self applyRotUI];                      // chon acc chinh = tat xoay
             self.uidF.text=u;
             [self showStatus]; [self toast:@"✅ Farm bằng Acc chính (profile)"];
         });
@@ -2127,9 +2142,10 @@ static void startKeepAlive(void){
     [self.view endEditing:YES];
     if (![self saveTokOrWarn]) return;
     if (gFarmRunning){ [self toast:@"⚠️ Farm đang chạy"]; return; }
-    BOOL rot=self.rotatePages;
+    BOOL rot=self.rotatePages, incSelf=self.rotIncludeSelf;
     if (rot){
-        if (self.pages.count==0 && !gToken.length){ [self toast:@"❌ Bấm 'Chọn Page/Acc' / 'Cấu hình UID' để nạp danh sách trước"]; return; }
+        BOOL hasSelf=incSelf && gToken.length;                           // acc chinh se them vao vong xoay
+        if (self.pages.count==0 && !hasSelf){ [self toast:@"❌ Bấm 'Chọn Page/Acc' / 'Cấu hình UID' để nạp danh sách trước"]; return; }
     } else {
         if (!self.selTok.length){ [self toast:@"❌ Chọn Page / Acc farm (hoặc bật Xoay)"]; return; }
         if (![self trim:self.uidF.text].length){ [self toast:@"❌ Nhập UID/link, hoặc chọn Acc chính"]; return; }
@@ -2144,16 +2160,15 @@ static void startKeepAlive(void){
     NSString *fields=[self currentFields];
     [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:(UNAuthorizationOptionAlert|UNAuthorizationOptionSound) completionHandler:^(BOOL g, NSError *e){}];
     self.out.text=[NSString stringWithFormat:@"🚜 FARM %@ · lượt %@ · delay %g %@ · %lu loại",
-        rot?@"(xoay Acc + page)":[@": " stringByAppendingString:sName],
+        rot?(incSelf?@"(xoay Acc + page)":@"(xoay tất cả page)"):[@": " stringByAppendingString:sName],
         cnt>0?@(cnt).stringValue:@"∞", dval, uStr, (unsigned long)self.farmTypes.count];
     self.logN=0;
     [self showStatus];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
         NSArray *pages=nil;
-        if (rot){                                                       // xoay: Acc chinh (profile) TRUOC + tat ca page — resolve uid tren NEN
+        if (rot){                                                       // xoay: (tuy chon) Acc chinh TRUOC + tat ca page — resolve uid tren NEN
             NSMutableArray *rl=[NSMutableArray array];
-            NSString *sU=farmSelfUid();
-            if (sU.length && gToken.length) [rl addObject:@{@"id":sU,@"name":@"Acc chính",@"access_token":gToken}];
+            if (incSelf){ NSString *sU=farmSelfUid(); if (sU.length && gToken.length) [rl addObject:@{@"id":sU,@"name":@"Acc chính",@"access_token":gToken}]; }
             [rl addObjectsFromArray:selfPages];
             pages=[rl copy];
             if (pages.count==0){ dispatch_async(dispatch_get_main_queue(), ^{ [self toast:@"❌ Không nạp được Acc/Page để xoay"]; }); return; }

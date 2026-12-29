@@ -2025,12 +2025,18 @@ static void startKeepAlive(void){
 // Chon ACC CHINH (profile) lam doi tuong farm: token acc goc + uid profile. Acc comment/like bai nguoi khac OK (page thi 403).
 - (void)setSelfTarget{
     if (!gToken.length) refreshToken();
-    NSString *u=farmSelfUid();
-    if (!gToken.length || !u.length){ [self toast:@"❌ Chưa lấy được acc chính (FB chưa login?)"]; return; }
-    self.selId=u; self.selName=@"Acc chính"; self.selTok=gToken;
-    gActToken=gToken; gActLabel=@"Acc chính";
-    self.uidF.text=u;
-    [self showStatus]; [self toast:@"✅ Farm bằng Acc chính (profile)"];
+    if (!gToken.length){ [self toast:@"❌ Chưa lấy được acc chính (FB chưa login?)"]; return; }
+    [self toast:@"⏳ Đang lấy UID acc chính…"];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{   // farmSelfUid co the goi network -> KHONG chay tren main (watchdog)
+        NSString *u=farmSelfUid();
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!u.length){ [self toast:@"❌ Chưa lấy được acc chính (FB chưa login?)"]; return; }
+            self.selId=u; self.selName=@"Acc chính"; self.selTok=gToken;
+            gActToken=gToken; gActLabel=@"Acc chính";
+            self.uidF.text=u;
+            [self showStatus]; [self toast:@"✅ Farm bằng Acc chính (profile)"];
+        });
+    });
 }
 - (BOOL)saveTokOrWarn{
     setTdttToken([self trim:self.tokF.text]); [self showStatus];
@@ -2122,18 +2128,13 @@ static void startKeepAlive(void){
     if (![self saveTokOrWarn]) return;
     if (gFarmRunning){ [self toast:@"⚠️ Farm đang chạy"]; return; }
     BOOL rot=self.rotatePages;
-    NSArray *pages=nil;
     if (rot){
-        NSMutableArray *rl=[NSMutableArray array];                       // xoay: Acc chinh (profile) TRUOC + tat ca page
-        NSString *sU=farmSelfUid();
-        if (sU.length && gToken.length) [rl addObject:@{@"id":sU,@"name":@"Acc chính",@"access_token":gToken}];
-        [rl addObjectsFromArray:(self.pages?:@[])];
-        pages=[rl copy];
-        if (pages.count==0){ [self toast:@"❌ Bấm 'Chọn Page/Acc' / 'Cấu hình UID' để nạp danh sách trước"]; return; }
+        if (self.pages.count==0 && !gToken.length){ [self toast:@"❌ Bấm 'Chọn Page/Acc' / 'Cấu hình UID' để nạp danh sách trước"]; return; }
     } else {
         if (!self.selTok.length){ [self toast:@"❌ Chọn Page / Acc farm (hoặc bật Xoay)"]; return; }
         if (![self trim:self.uidF.text].length){ [self toast:@"❌ Nhập UID/link, hoặc chọn Acc chính"]; return; }
     }
+    NSArray *selfPages=self.pages?[self.pages copy]:@[];   // snapshot page cho block nen; Acc chinh resolve trong block (tranh network tren main)
     NSString *raw=[self trim:self.uidF.text];
     NSInteger cnt=self.countF.text.integerValue;            // <=0 = chay den khi Dung
     double dval=self.delayF.text.doubleValue; if (dval<0) dval=0;
@@ -2143,11 +2144,20 @@ static void startKeepAlive(void){
     NSString *fields=[self currentFields];
     [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:(UNAuthorizationOptionAlert|UNAuthorizationOptionSound) completionHandler:^(BOOL g, NSError *e){}];
     self.out.text=[NSString stringWithFormat:@"🚜 FARM %@ · lượt %@ · delay %g %@ · %lu loại",
-        rot?[NSString stringWithFormat:@"(xoay %lu page)",(unsigned long)pages.count]:[@": " stringByAppendingString:sName],
+        rot?@"(xoay Acc + page)":[@": " stringByAppendingString:sName],
         cnt>0?@(cnt).stringValue:@"∞", dval, uStr, (unsigned long)self.farmTypes.count];
     self.logN=0;
     [self showStatus];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
+        NSArray *pages=nil;
+        if (rot){                                                       // xoay: Acc chinh (profile) TRUOC + tat ca page — resolve uid tren NEN
+            NSMutableArray *rl=[NSMutableArray array];
+            NSString *sU=farmSelfUid();
+            if (sU.length && gToken.length) [rl addObject:@{@"id":sU,@"name":@"Acc chính",@"access_token":gToken}];
+            [rl addObjectsFromArray:selfPages];
+            pages=[rl copy];
+            if (pages.count==0){ dispatch_async(dispatch_get_main_queue(), ^{ [self toast:@"❌ Không nạp được Acc/Page để xoay"]; }); return; }
+        }
         NSString *sUid=raw;
         if (!rot && [raw rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound){ NSString *r=resolveObject(raw); if (r.length) sUid=r; }
         gFarmStop=NO; gFarmRunning=YES;

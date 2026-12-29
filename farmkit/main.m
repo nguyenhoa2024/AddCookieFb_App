@@ -1018,6 +1018,14 @@ static void startKeepAlive(void){
 // Man quan ly tu khoa casino: table chuan (moi tu 1 dong) + o Them + vuot-xoa + tu luu.
 @interface CasinoKWVC : UIViewController <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
 @end
+// ---- Bang mau dung chung (premium minimal): it mau, 1 accent duy nhat moi man ----
+static UIColor *pInk(void){ return [UIColor colorWithRed:0.11 green:0.12 blue:0.15 alpha:1]; }      // primary fill + titles + body text
+static UIColor *pAccent(void){ return [UIColor colorWithRed:0.16 green:0.42 blue:0.92 alpha:1]; }   // ONE hero CTA per screen, toggle-ON, logo, links
+static UIColor *pSlate(void){ return [UIColor colorWithRed:0.42 green:0.44 blue:0.48 alpha:1]; }    // secondary/neutral, toggle-OFF
+static UIColor *pRed(void){ return [UIColor colorWithRed:0.82 green:0.26 blue:0.26 alpha:1]; }      // destructive ONLY
+static UIColor *pMuted(void){ return [UIColor colorWithWhite:0.56 alpha:1]; }                        // section-header text
+static UIColor *pHair(void){ return [UIColor colorWithWhite:0.90 alpha:1]; }                         // hairline borders
+static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 blue:0.92 alpha:0.10]; } // chip fill
 @implementation VC
 - (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
 - (void)viewWillAppear:(BOOL)animated{ [super viewWillAppear:animated]; [self showStatus]; }
@@ -1026,10 +1034,9 @@ static void startKeepAlive(void){
     UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];
     [b setTitle:title forState:0];
     [b setTitleColor:[UIColor whiteColor] forState:0];
-    b.backgroundColor=color; b.titleLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    b.layer.cornerRadius=10; b.titleLabel.adjustsFontSizeToFitWidth=YES; b.titleLabel.minimumScaleFactor=0.55;
+    b.backgroundColor=color; b.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    b.layer.cornerRadius=12; b.titleLabel.adjustsFontSizeToFitWidth=YES; b.titleLabel.minimumScaleFactor=0.55;
     b.titleLabel.textAlignment=NSTextAlignmentCenter;
-    b.layer.shadowColor=[UIColor blackColor].CGColor; b.layer.shadowOpacity=0.12; b.layer.shadowRadius=2; b.layer.shadowOffset=CGSizeMake(0,1);
     [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
     [b.heightAnchor constraintEqualToConstant:42].active=YES;
     return b;
@@ -1042,46 +1049,46 @@ static void startKeepAlive(void){
 - (UITextField *)field:(NSString *)ph{
     UITextField *f=[UITextField new]; f.placeholder=ph; f.borderStyle=UITextBorderStyleRoundedRect;
     f.autocorrectionType=UITextAutocorrectionTypeNo; f.autocapitalizationType=UITextAutocapitalizationTypeNone;
-    f.font=[UIFont systemFontOfSize:14]; f.delegate=self; f.clearButtonMode=UITextFieldViewModeWhileEditing;
-    f.backgroundColor=[UIColor secondarySystemBackgroundColor];
+    f.font=[UIFont systemFontOfSize:15]; f.delegate=self; f.clearButtonMode=UITextFieldViewModeWhileEditing;
+    f.backgroundColor=[UIColor colorWithWhite:0.95 alpha:1];
     [f.heightAnchor constraintEqualToConstant:40].active=YES;
     return f;
 }
 
 - (void)viewDidLoad{
     [super viewDidLoad];
-    self.view.backgroundColor=[UIColor whiteColor];
-    // nen gradient xanh nhat -> trang
+    self.view.backgroundColor=[UIColor colorWithWhite:0.965 alpha:1];
+    // nen gradient trang xam rat nhe
     CAGradientLayer *gl=[CAGradientLayer layer];
-    gl.colors=@[(id)[UIColor colorWithRed:0.80 green:0.90 blue:1.0 alpha:1].CGColor,
-                (id)[UIColor colorWithRed:0.97 green:0.985 blue:1.0 alpha:1].CGColor];
+    gl.colors=@[(id)[UIColor colorWithRed:0.98 green:0.98 blue:0.99 alpha:1].CGColor,
+                (id)[UIColor colorWithRed:0.95 green:0.95 blue:0.96 alpha:1].CGColor];
     gl.startPoint=CGPointMake(0,0); gl.endPoint=CGPointMake(0,1);
     [self.view.layer insertSublayer:gl atIndex:0]; self.bgGrad=gl;
 
-    UIColor *fbblue=[UIColor colorWithRed:0.09 green:0.47 blue:0.95 alpha:1];
-    UIColor *green=[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1];
-    UIColor *purple=[UIColor colorWithRed:0.50 green:0.23 blue:0.83 alpha:1];
-    UIColor *orange=[UIColor colorWithRed:0.95 green:0.52 blue:0.10 alpha:1];
-    UIColor *gray=[UIColor colorWithWhite:0.45 alpha:1];
-    UIColor *teal=[UIColor colorWithRed:0.0 green:0.55 blue:0.60 alpha:1];
+    UIColor *fbblue=pAccent();
+    UIColor *green=pInk();
+    UIColor *purple=pSlate();
+    UIColor *orange=pInk();
+    UIColor *gray=pSlate();
+    UIColor *teal=pInk();
 
     // ----- Header: logo + tiêu đề + Cài đặt / Thông tin -----
-    UILabel *logo=[UILabel new]; logo.text=@"⚡"; logo.font=[UIFont systemFontOfSize:24];
+    UILabel *logo=[UILabel new]; logo.text=@"F"; logo.font=[UIFont systemFontOfSize:22 weight:UIFontWeightHeavy];
     logo.backgroundColor=fbblue; logo.textColor=[UIColor whiteColor]; logo.textAlignment=NSTextAlignmentCenter;
     logo.layer.cornerRadius=11; logo.clipsToBounds=YES;
     [logo.widthAnchor constraintEqualToConstant:40].active=YES; [logo.heightAnchor constraintEqualToConstant:40].active=YES;
-    UILabel *title=[UILabel new]; title.text=@"Facebook Tool  v2.0"; title.textColor=fbblue;
+    UILabel *title=[UILabel new]; title.text=@"Facebook Tool  v2.0"; title.textColor=pInk();
     title.font=[UIFont systemFontOfSize:20 weight:UIFontWeightBold];
-    UIButton *bset=[self chip:@"⚙️ Cài đặt" sel:@selector(doSettings)];
-    UIButton *binfo=[self chip:@"ℹ️ Thông tin" sel:@selector(doInfo)];
+    UIButton *bset=[self chip:@"Cài đặt" sel:@selector(doSettings)];
+    UIButton *binfo=[self chip:@"Thông tin" sel:@selector(doInfo)];
     UIStackView *head=[[UIStackView alloc] initWithArrangedSubviews:@[logo,title,[UIView new],bset,binfo]];
     head.axis=UILayoutConstraintAxisHorizontal; head.alignment=UIStackViewAlignmentCenter; head.spacing=8;
 
     // ----- the status card -----
     self.status=[UILabel new]; self.status.numberOfLines=0;
     self.status.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
-    UIView *card=[UIView new]; card.backgroundColor=[[UIColor whiteColor] colorWithAlphaComponent:0.75]; card.layer.cornerRadius=12;
-    card.layer.borderWidth=0.5; card.layer.borderColor=[UIColor colorWithWhite:0.75 alpha:1].CGColor;
+    UIView *card=[UIView new]; card.backgroundColor=[UIColor whiteColor]; card.layer.cornerRadius=14;
+    card.layer.borderWidth=1.0; card.layer.borderColor=pHair().CGColor;
     self.status.translatesAutoresizingMaskIntoConstraints=NO; [card addSubview:self.status];
     [NSLayoutConstraint activateConstraints:@[
         [self.status.topAnchor constraintEqualToAnchor:card.topAnchor constant:9],
@@ -1090,16 +1097,16 @@ static void startKeepAlive(void){
         [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12],
     ]];
 
-    self.objField=[self field:@"🔗 LINK / Object / UID  (dán link copy từ phone vào đây)"];
-    self.textField=[self field:@"📝 Nội dung: comment / bài đăng / caption AVT"];
+    self.objField=[self field:@"LINK / Object / UID  (dán link copy từ phone vào đây)"];
+    self.textField=[self field:@"Nội dung: comment / bài đăng / caption AVT"];
 
     UIStackView *tokRow=[self row:@[
-        [self btn:@"📋 Copy cookie | token" sel:@selector(doCopy) color:fbblue],
-        [self btn:@"🔄 Làm mới" sel:@selector(doRefresh) color:gray],
+        [self btn:@"Copy cookie | token" sel:@selector(doCopy) color:fbblue],
+        [self btn:@"Làm mới" sel:@selector(doRefresh) color:gray],
     ]];
 
     // ----- Chọn cảm xúc -----
-    UIStackView *rhead=[self headRow:@"👍 Chọn cảm xúc" right:[self chip:@"Cảm xúc nhanh ⌄" sel:@selector(doQuickReact)]];
+    UIStackView *rhead=[self headRow:@"Chọn cảm xúc" right:[self chip:@"Cảm xúc nhanh ⌄" sel:@selector(doQuickReact)]];
     UIStackView *reacts=[self row:@[
         [self reactBtn:@"👍" label:@"LIKE"  sel:@selector(rLike)],
         [self reactBtn:@"❤️" label:@"LOVE"  sel:@selector(rLove)],
@@ -1110,46 +1117,46 @@ static void startKeepAlive(void){
     ]];
 
     // ----- Chức năng -----
-    UILabel *ahead=[self hdr:@"▦ Chức năng"];
+    UILabel *ahead=[self hdr:@"Chức năng"];
     UIStackView *acts1=[self row:@[
-        [self btn:@"💬 Comment" sel:@selector(doComment) color:green],
-        [self btn:@"👍 Like"    sel:@selector(doLike)    color:green],
-        [self btn:@"👎 Unlike"  sel:@selector(doUnlike)  color:gray],
+        [self btn:@"Comment" sel:@selector(doComment) color:green],
+        [self btn:@"Like"    sel:@selector(doLike)    color:green],
+        [self btn:@"Unlike"  sel:@selector(doUnlike)  color:gray],
     ]];
     UIStackView *acts2=[self row:@[
-        [self btn:@"➕ Follow" sel:@selector(doFollow) color:green],
-        [self btn:@"↗️ Share"  sel:@selector(doShare)  color:green],
-        [self btn:@"👤 GET /me" sel:@selector(doMe)    color:purple],
+        [self btn:@"Follow" sel:@selector(doFollow) color:green],
+        [self btn:@"Share"  sel:@selector(doShare)  color:green],
+        [self btn:@"GET /me" sel:@selector(doMe)    color:purple],
     ]];
     UIStackView *acts3=[self row:@[
-        [self btn:@"👥 Join nhóm" sel:@selector(doJoinGroup) color:green],
-        [self btn:@"🛡 Check AVT" sel:@selector(doCheckAvt) color:purple],
-        [self btn:@"☁️ Upload AVT" sel:@selector(doUploadAvt) color:green],
+        [self btn:@"Join nhóm" sel:@selector(doJoinGroup) color:green],
+        [self btn:@"Check AVT" sel:@selector(doCheckAvt) color:purple],
+        [self btn:@"Upload AVT" sel:@selector(doUploadAvt) color:green],
     ]];
     UIStackView *acts4=[self row:@[
-        [self btn:@"🗂 Trang: Page / Farm ⌄" sel:@selector(doOpenPage) color:teal],
-        [self btn:@"📖 API mẫu" sel:@selector(doSamples) color:orange],
+        [self btn:@"Trang: Page / Farm ⌄" sel:@selector(doOpenPage) color:teal],
+        [self btn:@"API mẫu" sel:@selector(doSamples) color:orange],
         [self btn:@"</> GET custom" sel:@selector(doCustomGet) color:gray],
     ]];
     // thanh công cụ log
-    UILabel *logtt=[self hdr:@"⬛ Log · Kết quả"];
-    UIButton *bcopy=[self chip:@"📋 Copy" sel:@selector(doCopyLog)];
-    UIButton *bclear=[self chip:@"🗑 Clear" sel:@selector(doClearLog)];
-    UIButton *bfull=[self chip:@"⛶ Fullscreen" sel:@selector(doFullscreen)];
+    UILabel *logtt=[self hdr:@"Log · Kết quả"];
+    UIButton *bcopy=[self chip:@"Copy" sel:@selector(doCopyLog)];
+    UIButton *bclear=[self chip:@"Clear" sel:@selector(doClearLog)];
+    UIButton *bfull=[self chip:@"Fullscreen" sel:@selector(doFullscreen)];
     UIStackView *logbar=[[UIStackView alloc] initWithArrangedSubviews:@[logtt,[UIView new],bcopy,bclear,bfull]];
     logbar.axis=UILayoutConstraintAxisHorizontal; logbar.spacing=6; logbar.alignment=UIStackViewAlignmentCenter;
 
     self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES; self.out.scrollEnabled=NO;
     self.out.font=[UIFont monospacedSystemFontOfSize:11.5 weight:UIFontWeightRegular];
     self.out.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1]; self.out.textColor=[UIColor colorWithWhite:0.92 alpha:1];
-    self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
+    self.out.layer.cornerRadius=14; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
     [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:130].active=YES;
 
     // Tất cả nội dung nằm trong 1 stack dọc, bọc UIScrollView => màn nhỏ (SE/6S) cuộn được,
     // thanh Token/Cookie luôn hiện (không bị Auto Layout ép khuất khi tràn màn).
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[
         head, card, tokRow, self.objField, self.textField, rhead, reacts, ahead, acts1, acts2, acts3, acts4, logbar, self.out ]];
-    v.axis=UILayoutConstraintAxisVertical; v.spacing=8;
+    v.axis=UILayoutConstraintAxisVertical; v.spacing=10;
     v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
     sc.backgroundColor=[UIColor clearColor]; sc.showsVerticalScrollIndicator=YES;
@@ -1175,9 +1182,9 @@ static void startKeepAlive(void){
 // nut chip nho (toolbar log)
 - (UIButton *)chip:(NSString *)t sel:(SEL)s{
     UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];
-    [b setTitle:t forState:0]; [b setTitleColor:[UIColor colorWithRed:0.09 green:0.47 blue:0.95 alpha:1] forState:0];
+    [b setTitle:t forState:0]; [b setTitleColor:pAccent() forState:0];
     b.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
-    b.backgroundColor=[UIColor colorWithWhite:1 alpha:0.9]; b.layer.cornerRadius=8;
+    b.backgroundColor=pChipTint(); b.layer.cornerRadius=9;
     b.contentEdgeInsets=UIEdgeInsetsMake(5,12,5,12);
     [b addTarget:self action:s forControlEvents:UIControlEventTouchUpInside];
     return b;
@@ -1186,8 +1193,8 @@ static void startKeepAlive(void){
 - (void)doClearLog{ self.out.text=@""; }
 // tiêu đề section
 - (UILabel *)hdr:(NSString *)t{ UILabel *l=[UILabel new]; l.text=t;
-    l.font=[UIFont systemFontOfSize:15 weight:UIFontWeightBold];
-    l.textColor=[UIColor colorWithRed:0.09 green:0.47 blue:0.95 alpha:1]; return l; }
+    l.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    l.textColor=pMuted(); return l; }
 // hàng tiêu đề: label trái + view phải
 - (UIStackView *)headRow:(NSString *)t right:(UIView *)r{
     UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:@[[self hdr:t],[UIView new],r]];
@@ -1196,18 +1203,18 @@ static void startKeepAlive(void){
 - (UIButton *)reactBtn:(NSString *)emoji label:(NSString *)lbl sel:(SEL)s{
     UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];
     [b setTitle:[NSString stringWithFormat:@"%@\n%@",emoji,lbl] forState:0];
-    [b setTitleColor:[UIColor colorWithRed:0.09 green:0.30 blue:0.55 alpha:1] forState:0];
+    [b setTitleColor:pInk() forState:0];
     b.titleLabel.numberOfLines=2; b.titleLabel.textAlignment=NSTextAlignmentCenter;
     b.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
     b.backgroundColor=[[UIColor whiteColor] colorWithAlphaComponent:0.92]; b.layer.cornerRadius=10;
-    b.layer.borderWidth=0.5; b.layer.borderColor=[UIColor colorWithRed:0.7 green:0.8 blue:0.95 alpha:1].CGColor;
+    b.layer.borderWidth=0.5; b.layer.borderColor=pHair().CGColor;
     [b addTarget:self action:s forControlEvents:UIControlEventTouchUpInside];
     [b.heightAnchor constraintEqualToConstant:52].active=YES; return b;
 }
 // ℹ️ Thông tin app
 - (void)doInfo{
-    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"ℹ️ Facebook Tool v2.0"
-        message:@"Công cụ gọi API Facebook bằng token first-party (EAAAAA).\n\n• Token/cookie đọc trực tiếp từ app FB\n• Server token cho farm: 127.0.0.1:9090\n• 📄 Trang Page: thao tác bằng token của Page\n\nBundle: com.hoaqn.fbfarmkit"
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Facebook Tool v2.0"
+        message:@"Công cụ gọi API Facebook bằng token first-party (EAAAAA).\n\n• Token/cookie đọc trực tiếp từ app FB\n• Server token cho farm: 127.0.0.1:9090\n• Trang Page: thao tác bằng token của Page\n\nBundle: com.hoaqn.fbfarmkit"
         preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
@@ -1215,11 +1222,11 @@ static void startKeepAlive(void){
 // ⚙️ Cài đặt / trạng thái
 - (void)doSettings{
     NSString *t=actToken();
-    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"⚙️ Cài đặt / Trạng thái"
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Cài đặt / Trạng thái"
         message:[NSString stringWithFormat:@"Token đang dùng: %@\nĐộ dài: %lu (%@)\nCookie: %lu ký tự\nServer: 127.0.0.1:9090",gActLabel,(unsigned long)t.length,gSrc,(unsigned long)gCookie.length]
         preferredStyle:UIAlertControllerStyleActionSheet];
-    [ac addAction:[UIAlertAction actionWithTitle:@"🔄 Làm mới token" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self doRefresh]; }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"📋 Copy cookie|token" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self doCopy]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Làm mới token" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self doRefresh]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Copy cookie|token" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self doCopy]; }]];
     [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
     ac.popoverPresentationController.sourceView=self.view;
     ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width-40,60,1,1);
@@ -1264,8 +1271,8 @@ static void startKeepAlive(void){
 - (void)doOpenPage{
     [self.view endEditing:YES];
     UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Mở trang" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    [ac addAction:[UIAlertAction actionWithTitle:@"📄 Quản lý Page" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self doPages]; }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"🚜 Farm Job (Trao Đổi Tương Tác)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self doFarm]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Quản lý Page" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self doPages]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Farm Job (Trao Đổi Tương Tác)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self doFarm]; }]];
     [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
     ac.popoverPresentationController.sourceView=self.view;
     ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2, self.view.bounds.size.height-80, 1, 1);
@@ -1343,7 +1350,7 @@ static void startKeepAlive(void){
 - (NSString *)obj{ return [self.objField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] ?: @""; }
 - (NSString *)txt{ return self.textField.text ?: @""; }
 
-- (void)doRefresh{ refreshToken(); [self showStatus]; self.out.text=@"Sẵn sàng. Nhập Object ID + Text rồi bấm nút,\nhoặc bấm '📖 API mẫu' để xem ví dụ (tự điền sẵn ô)."; }
+- (void)doRefresh{ refreshToken(); [self showStatus]; self.out.text=@"Sẵn sàng. Nhập Object ID + Text rồi bấm nút,\nhoặc bấm 'API mẫu' để xem ví dụ (tự điền sẵn ô)."; }
 - (void)doCopy{
     NSString *tk=actToken();
     NSString *p=(gCookie.length||tk.length)?[NSString stringWithFormat:@"%@|%@",gCookie,tk]:@"";
@@ -1353,7 +1360,7 @@ static void startKeepAlive(void){
 // Danh sach API mau: {ten, obj-prefill, text-prefill, mo ta + nut can bam}
 - (void)doSamples{
     [self.view endEditing:YES];
-    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"📖 API mẫu"
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"API mẫu"
         message:@"Chọn 1 ví dụ → tự điền sẵn ô Object/Text, rồi bấm nút tương ứng để chạy" preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray *samples=@[
         @[@"GET /me (id,name,email)",   @"me?fields=id,name,email",                      @"", @"GET  me?fields=id,name,email   → bấm 'GET custom'"],
@@ -1469,8 +1476,8 @@ static void startKeepAlive(void){
 - (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
 - (UIButton *)b:(NSString *)t sel:(SEL)s color:(UIColor *)c{
     UIButton *x=[UIButton buttonWithType:UIButtonTypeSystem]; [x setTitle:t forState:0];
-    [x setTitleColor:[UIColor whiteColor] forState:0]; x.backgroundColor=c; x.layer.cornerRadius=10;
-    x.titleLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    [x setTitleColor:[UIColor whiteColor] forState:0]; x.backgroundColor=c; x.layer.cornerRadius=12;
+    x.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     x.titleLabel.adjustsFontSizeToFitWidth=YES; x.titleLabel.minimumScaleFactor=0.55;
     [x addTarget:self action:s forControlEvents:UIControlEventTouchUpInside];
     [x.heightAnchor constraintEqualToConstant:42].active=YES; return x;
@@ -1479,25 +1486,25 @@ static void startKeepAlive(void){
     s.axis=UILayoutConstraintAxisHorizontal; s.distribution=UIStackViewDistributionFillEqually; s.spacing=6; return s; }
 - (UITextField *)f:(NSString *)ph{ UITextField *x=[UITextField new]; x.placeholder=ph; x.borderStyle=UITextBorderStyleRoundedRect;
     x.autocorrectionType=UITextAutocorrectionTypeNo; x.autocapitalizationType=UITextAutocapitalizationTypeNone;
-    x.font=[UIFont systemFontOfSize:14]; x.delegate=self; x.backgroundColor=[[UIColor whiteColor] colorWithAlphaComponent:0.9];
+    x.font=[UIFont systemFontOfSize:15]; x.delegate=self; x.backgroundColor=[UIColor colorWithWhite:0.95 alpha:1];
     x.clearButtonMode=UITextFieldViewModeWhileEditing; [x.heightAnchor constraintEqualToConstant:40].active=YES; return x; }
 - (BOOL)textFieldShouldReturn:(UITextField *)tf{ [tf resignFirstResponder]; return YES; }
 
 - (void)viewDidLoad{
     [super viewDidLoad];
-    self.view.backgroundColor=[UIColor whiteColor];
+    self.view.backgroundColor=[UIColor colorWithWhite:0.965 alpha:1];
     CAGradientLayer *gl=[CAGradientLayer layer];
-    gl.colors=@[(id)[UIColor colorWithRed:0.78 green:0.95 blue:0.93 alpha:1].CGColor,
-                (id)[UIColor colorWithRed:0.97 green:0.99 blue:1.0 alpha:1].CGColor];
+    gl.colors=@[(id)[UIColor colorWithRed:0.98 green:0.98 blue:0.99 alpha:1].CGColor,
+                (id)[UIColor colorWithRed:0.95 green:0.95 blue:0.96 alpha:1].CGColor];
     gl.startPoint=CGPointMake(0,0); gl.endPoint=CGPointMake(0,1);
     [self.view.layer insertSublayer:gl atIndex:0]; self.bgGrad=gl;
-    UIColor *teal=[UIColor colorWithRed:0.0 green:0.55 blue:0.60 alpha:1];
-    UIColor *green=[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1];
-    UIColor *purple=[UIColor colorWithRed:0.50 green:0.23 blue:0.83 alpha:1];
-    UIColor *gray=[UIColor colorWithWhite:0.45 alpha:1];
+    UIColor *teal=pInk();
+    UIColor *green=pInk();
+    UIColor *purple=pSlate();
+    UIColor *gray=pSlate();
 
-    UILabel *title=[UILabel new]; title.text=@"📄 Quản lý Page"; title.textColor=teal;
-    title.font=[UIFont systemFontOfSize:19 weight:UIFontWeightBold];
+    UILabel *title=[UILabel new]; title.text=@"Quản lý Page"; title.textColor=teal;
+    title.font=[UIFont systemFontOfSize:20 weight:UIFontWeightBold];
     UIButton *close=[UIButton buttonWithType:UIButtonTypeSystem]; [close setTitle:@"✕ Đóng" forState:0];
     [close setTitleColor:gray forState:0]; close.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     [close addTarget:self action:@selector(doClose) forControlEvents:UIControlEventTouchUpInside];
@@ -1506,8 +1513,8 @@ static void startKeepAlive(void){
 
     self.status=[UILabel new]; self.status.numberOfLines=0;
     self.status.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
-    UIView *card=[UIView new]; card.backgroundColor=[[UIColor whiteColor] colorWithAlphaComponent:0.78]; card.layer.cornerRadius=12;
-    card.layer.borderWidth=0.5; card.layer.borderColor=[UIColor colorWithWhite:0.75 alpha:1].CGColor;
+    UIView *card=[UIView new]; card.backgroundColor=[UIColor whiteColor]; card.layer.cornerRadius=14;
+    card.layer.borderWidth=1.0; card.layer.borderColor=pHair().CGColor;
     self.status.translatesAutoresizingMaskIntoConstraints=NO; [card addSubview:self.status];
     [NSLayoutConstraint activateConstraints:@[
         [self.status.topAnchor constraintEqualToAnchor:card.topAnchor constant:9],
@@ -1515,33 +1522,33 @@ static void startKeepAlive(void){
         [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
         [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12] ]];
 
-    self.objF=[self f:@"🔗 LINK / Object bài  (Comment / Like · Up AVT = URL ảnh)"];
-    self.msgF=[self f:@"📝 Nội dung: bài đăng / comment / caption AVT"];
+    self.objF=[self f:@"LINK / Object bài  (Comment / Like · Up AVT = URL ảnh)"];
+    self.msgF=[self f:@"Nội dung: bài đăng / comment / caption AVT"];
 
-    UIStackView *r1=[self row:@[ [self b:@"🔄 Tải danh sách Page" sel:@selector(doLoad) color:teal],
-                                 [self b:@"📑 Chọn Page" sel:@selector(doPick) color:purple] ]];
-    UIStackView *r2=[self row:@[ [self b:@"📋 Copy token Page" sel:@selector(doCopyTok) color:teal],
-                                 [self b:@"ℹ️ Info Page" sel:@selector(doInfoPage) color:purple] ]];
-    UIStackView *r3=[self row:@[ [self b:@"📝 Đăng bài" sel:@selector(doPost) color:green],
-                                 [self b:@"💬 Comment" sel:@selector(doCmt) color:green],
-                                 [self b:@"👍 Like" sel:@selector(doLk) color:green] ]];
-    UIColor *orange=[UIColor colorWithRed:0.90 green:0.49 blue:0.13 alpha:1];
-    UIStackView *rAll=[self row:@[ [self b:@"🔁 Xoay vòng TẤT CẢ Page (Like / Follow)" sel:@selector(doRotateMenu) color:orange] ]];
-    UIStackView *r5=[self row:@[ [self b:@"➕ Follow" sel:@selector(doFollowP) color:green],
-                                 [self b:@"↗️ Share bài" sel:@selector(doShareP) color:green] ]];
-    UIStackView *r4=[self row:@[ [self b:@"🛡 Check AVT" sel:@selector(doCheckAvtPage) color:purple],
-                                 [self b:@"☁️ Up AVT Page" sel:@selector(doAvtPage) color:green],
+    UIStackView *r1=[self row:@[ [self b:@"Tải danh sách Page" sel:@selector(doLoad) color:pAccent()],
+                                 [self b:@"Chọn Page" sel:@selector(doPick) color:purple] ]];
+    UIStackView *r2=[self row:@[ [self b:@"Copy token Page" sel:@selector(doCopyTok) color:teal],
+                                 [self b:@"Info Page" sel:@selector(doInfoPage) color:purple] ]];
+    UIStackView *r3=[self row:@[ [self b:@"Đăng bài" sel:@selector(doPost) color:green],
+                                 [self b:@"Comment" sel:@selector(doCmt) color:green],
+                                 [self b:@"Like" sel:@selector(doLk) color:green] ]];
+    UIColor *orange=pInk();
+    UIStackView *rAll=[self row:@[ [self b:@"Xoay vòng TẤT CẢ Page (Like / Follow)" sel:@selector(doRotateMenu) color:orange] ]];
+    UIStackView *r5=[self row:@[ [self b:@"Follow" sel:@selector(doFollowP) color:green],
+                                 [self b:@"Share bài" sel:@selector(doShareP) color:green] ]];
+    UIStackView *r4=[self row:@[ [self b:@"Check AVT" sel:@selector(doCheckAvtPage) color:purple],
+                                 [self b:@"Up AVT Page" sel:@selector(doAvtPage) color:green],
                                  [self b:@"</> GET custom" sel:@selector(doCustom) color:gray] ]];
 
     self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES; self.out.scrollEnabled=NO;
     self.out.font=[UIFont monospacedSystemFontOfSize:11.5 weight:UIFontWeightRegular];
     self.out.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1]; self.out.textColor=[UIColor colorWithWhite:0.92 alpha:1];
-    self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
+    self.out.layer.cornerRadius=14; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
     [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:150].active=YES;
 
     // Bọc UIScrollView => màn nhỏ (SE/6S) cuộn được, thanh trạng thái Page luôn hiện.
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.objF,self.msgF,r1,r2,r3,rAll,r5,r4,self.out]];
-    v.axis=UILayoutConstraintAxisVertical; v.spacing=9;
+    v.axis=UILayoutConstraintAxisVertical; v.spacing=10;
     v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
     sc.backgroundColor=[UIColor clearColor]; sc.keyboardDismissMode=UIScrollViewKeyboardDismissModeInteractive; sc.alwaysBounceVertical=YES;
@@ -1558,7 +1565,7 @@ static void startKeepAlive(void){
         [v.trailingAnchor constraintEqualToAnchor:cg.trailingAnchor constant:-10],
         [v.widthAnchor constraintEqualToAnchor:fg.widthAnchor constant:-20] ]];
     [self showStatus];
-    self.out.text=@"Bấm '🔄 Tải danh sách Page' để lấy các page acc đang quản trị.\nSau đó mọi thao tác sẽ dùng PAGE TOKEN (đăng với tư cách page).";
+    self.out.text=@"Bấm 'Tải danh sách Page' để lấy các page acc đang quản trị.\nSau đó mọi thao tác sẽ dùng PAGE TOKEN (đăng với tư cách page).";
     UITapGestureRecognizer *kb=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissKb)];
     kb.cancelsTouchesInView=NO; [self.view addGestureRecognizer:kb];   // tap ra ngoai = tat ban phim
 }
@@ -1678,11 +1685,11 @@ static void startKeepAlive(void){
 - (void)doRotateMenu{
     if (self.pages.count==0){ [self toast:@"❌ Bấm 'Tải danh sách Page' trước"]; return; }
     if (![self obj].length){ [self toast:@"❌ Nhập Object (ID / link bài) vào ô trên"]; return; }
-    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"🔁 Xoay vòng tất cả Page"
+    UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Xoay vòng tất cả Page"
         message:[NSString stringWithFormat:@"%lu page sẽ thao tác với Object ở ô trên",(unsigned long)self.pages.count]
         preferredStyle:UIAlertControllerStyleActionSheet];
-    [ac addAction:[UIAlertAction actionWithTitle:@"👍 Like tất cả page" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self rotateAll:@"/likes" title:@"👍🔁 Like xoay vòng"]; }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"➕ Follow tất cả page" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self rotateAll:@"/subscribers" title:@"➕🔁 Follow xoay vòng"]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Like tất cả page" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self rotateAll:@"/likes" title:@"👍🔁 Like xoay vòng"]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Follow tất cả page" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self rotateAll:@"/subscribers" title:@"➕🔁 Follow xoay vòng"]; }]];
     [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
     ac.popoverPresentationController.sourceView=self.view;
     ac.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2,self.view.bounds.size.height/2,1,1);
@@ -1749,14 +1756,14 @@ static void startKeepAlive(void){
 - (UIButton *)b:(NSString *)t sel:(SEL)s color:(UIColor *)c{
     UIButton *x=[UIButton buttonWithType:UIButtonTypeSystem]; [x setTitle:t forState:0];
     [x setTitleColor:[UIColor whiteColor] forState:0]; x.backgroundColor=c;
-    x.titleLabel.font=[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold]; x.layer.cornerRadius=10;
+    x.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold]; x.layer.cornerRadius=12;
     x.titleLabel.adjustsFontSizeToFitWidth=YES; x.titleLabel.minimumScaleFactor=0.55; x.titleLabel.textAlignment=NSTextAlignmentCenter;
     [x addTarget:self action:s forControlEvents:UIControlEventTouchUpInside];
     [x.heightAnchor constraintEqualToConstant:44].active=YES; return x;
 }
 - (UITextField *)f:(NSString *)ph{ UITextField *x=[UITextField new]; x.placeholder=ph; x.borderStyle=UITextBorderStyleRoundedRect;
     x.autocorrectionType=UITextAutocorrectionTypeNo; x.autocapitalizationType=UITextAutocapitalizationTypeNone;
-    x.font=[UIFont systemFontOfSize:14]; x.delegate=self; x.backgroundColor=[UIColor secondarySystemBackgroundColor];
+    x.font=[UIFont systemFontOfSize:15]; x.delegate=self; x.backgroundColor=[UIColor colorWithWhite:0.95 alpha:1];
     x.clearButtonMode=UITextFieldViewModeWhileEditing; [x.heightAnchor constraintEqualToConstant:40].active=YES; return x; }
 - (UIStackView *)row:(NSArray *)a{ UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:a];
     s.axis=UILayoutConstraintAxisHorizontal; s.distribution=UIStackViewDistributionFillEqually; s.spacing=6; return s; }
@@ -1765,9 +1772,9 @@ static void startKeepAlive(void){
 - (void)dismissKb{ [self.view endEditing:YES]; }
 - (void)toggleUnit{ self.delayMin=!self.delayMin; [self.unitBtn setTitle:(self.delayMin?@"Phút ⇄":@"Giây ⇄") forState:0]; [self toast:self.delayMin?@"Delay tính theo PHÚT":@"Delay tính theo GIÂY"]; }
 - (void)applyRotUI{   // nhan + mau nut Xoay theo trang thai (tat / Acc+Page / chi Page)
-    NSString *t=!self.rotatePages?@"🔄 Xoay: TẮT":(self.rotIncludeSelf?@"🔄 Xoay: Acc+Page":@"🔄 Xoay: Chỉ Page");
+    NSString *t=!self.rotatePages?@"Xoay: TẮT":(self.rotIncludeSelf?@"Xoay: Acc+Page":@"Xoay: Chỉ Page");
     [self.rotBtn setTitle:t forState:0];
-    self.rotBtn.backgroundColor=self.rotatePages?[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1]:[UIColor colorWithWhite:0.45 alpha:1];
+    self.rotBtn.backgroundColor=self.rotatePages?pAccent():pSlate();
 }
 - (void)toggleRotate{
     self.rotatePages=!self.rotatePages;
@@ -1783,15 +1790,15 @@ static void startKeepAlive(void){
 }
 - (void)toggleReactCmt{
     self.reactOnCmt=!self.reactOnCmt;
-    [self.reactCmtBtn setTitle:(self.reactOnCmt?@"💬 Reaction/Like: vào COMMENT":@"👍 Reaction/Like: vào BÀI") forState:0];
-    self.reactCmtBtn.backgroundColor=self.reactOnCmt?[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1]:[UIColor colorWithWhite:0.45 alpha:1];
+    [self.reactCmtBtn setTitle:(self.reactOnCmt?@"Reaction/Like: vào COMMENT":@"Reaction/Like: vào BÀI") forState:0];
+    self.reactCmtBtn.backgroundColor=self.reactOnCmt?pAccent():pSlate();
     [self toast:self.reactOnCmt?@"Like/cảm xúc thả vào BÌNH LUẬN (field _cmt)":@"Like/cảm xúc thả vào BÀI VIẾT"];
 }
 - (void)toggleType:(UIButton *)b{
     if (b.tag<0 || b.tag>=(NSInteger)self.typeDefs.count) return;
     NSString *f=self.typeDefs[b.tag][1]; BOOL on=[self.farmTypes containsObject:f];
     if (on) [self.farmTypes removeObject:f]; else [self.farmTypes addObject:f];
-    b.backgroundColor=on?[UIColor colorWithWhite:0.45 alpha:1]:[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1];
+    b.backgroundColor=on?pSlate():pAccent();
     if (!on && [f isEqualToString:@"commentfb"]) [self toast:[NSString stringWithFormat:@"⚠️ CMT (page thường 403) · nước: %@",[self cmtName:self.cmtCountry]]];
     if (!on && [f isEqualToString:@"care_all"])  [self toast:@"⚠️ Care: REST #200 (cần GUI/doc_id) — sẽ fail"];
 }
@@ -1800,16 +1807,16 @@ static void startKeepAlive(void){
     if ([c isEqualToString:@"vn"]) return @"🇻🇳 VN";
     if ([c isEqualToString:@"thailand"]) return @"🇹🇭 Thái";
     if ([c isEqualToString:@"us"]) return @"🇺🇸 Mỹ";
-    return @"🌍 Tất cả";
+    return @"Tất cả";
 }
 - (NSString *)cmtFieldFor:(NSString *)c{ return [c isEqualToString:@"vn"]?@"commentfb":[@"commentfb_" stringByAppendingString:(c?:@"all")]; }
 - (void)doCmtCountry{
     [self.view endEditing:YES];
     UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"CMT theo quốc gia page" message:@"Chọn nước/ngôn ngữ của comment để farm (khớp page)" preferredStyle:UIAlertControllerStyleActionSheet];
-    for (NSArray *o in @[@[@"🇻🇳 Việt Nam",@"vn"],@[@"🌍 Tất cả",@"all"],@[@"🇹🇭 Thái Lan",@"thailand"],@[@"🇺🇸 Mỹ",@"us"]]){
+    for (NSArray *o in @[@[@"🇻🇳 Việt Nam",@"vn"],@[@"Tất cả",@"all"],@[@"🇹🇭 Thái Lan",@"thailand"],@[@"🇺🇸 Mỹ",@"us"]]){
         [ac addAction:[UIAlertAction actionWithTitle:o[0] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){
             self.cmtCountry=o[1];
-            [self.cmtBtn setTitle:[NSString stringWithFormat:@"🌍 CMT nước: %@",[self cmtName:o[1]]] forState:0];
+            [self.cmtBtn setTitle:[NSString stringWithFormat:@"CMT nước: %@",[self cmtName:o[1]]] forState:0];
             if (![self.farmTypes containsObject:@"commentfb"]) [self toast:@"ℹ️ Bấm chip CMT để bật farm comment"];
         }]];
     }
@@ -1834,20 +1841,20 @@ static void startKeepAlive(void){
 
 - (void)viewDidLoad{
     [super viewDidLoad];
-    self.view.backgroundColor=[UIColor whiteColor];
+    self.view.backgroundColor=[UIColor colorWithWhite:0.965 alpha:1];
     CAGradientLayer *gl=[CAGradientLayer layer];
-    gl.colors=@[(id)[UIColor colorWithRed:0.80 green:0.90 blue:1.0 alpha:1].CGColor,
-                (id)[UIColor colorWithRed:0.97 green:0.985 blue:1.0 alpha:1].CGColor];
+    gl.colors=@[(id)[UIColor colorWithRed:0.98 green:0.98 blue:0.99 alpha:1].CGColor,
+                (id)[UIColor colorWithRed:0.95 green:0.95 blue:0.96 alpha:1].CGColor];
     gl.startPoint=CGPointMake(0,0); gl.endPoint=CGPointMake(0,1);
     [self.view.layer insertSublayer:gl atIndex:0]; self.bgGrad=gl;
-    UIColor *fbblue=[UIColor colorWithRed:0.09 green:0.47 blue:0.95 alpha:1];
-    UIColor *green=[UIColor colorWithRed:0.13 green:0.60 blue:0.33 alpha:1];
-    UIColor *purple=[UIColor colorWithRed:0.50 green:0.23 blue:0.83 alpha:1];
-    UIColor *red=[UIColor colorWithRed:0.85 green:0.20 blue:0.20 alpha:1];
-    UIColor *gray=[UIColor colorWithWhite:0.45 alpha:1];
+    UIColor *fbblue=pAccent();
+    UIColor *green=pInk();
+    UIColor *purple=pSlate();
+    UIColor *red=pRed();
+    UIColor *gray=pSlate();
 
-    UILabel *title=[UILabel new]; title.text=@"🚜 Farm Job (TĐTT)"; title.textColor=fbblue;
-    title.font=[UIFont systemFontOfSize:19 weight:UIFontWeightBold];
+    UILabel *title=[UILabel new]; title.text=@"Farm Job (TĐTT)"; title.textColor=pInk();
+    title.font=[UIFont systemFontOfSize:20 weight:UIFontWeightBold];
     UIButton *close=[UIButton buttonWithType:UIButtonTypeSystem]; [close setTitle:@"✕ Đóng" forState:0];
     [close setTitleColor:gray forState:0]; close.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     [close addTarget:self action:@selector(doClose) forControlEvents:UIControlEventTouchUpInside];
@@ -1856,8 +1863,8 @@ static void startKeepAlive(void){
 
     self.status=[UILabel new]; self.status.numberOfLines=0;
     self.status.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
-    UIView *card=[UIView new]; card.backgroundColor=[[UIColor whiteColor] colorWithAlphaComponent:0.78]; card.layer.cornerRadius=12;
-    card.layer.borderWidth=0.5; card.layer.borderColor=[UIColor colorWithWhite:0.75 alpha:1].CGColor;
+    UIView *card=[UIView new]; card.backgroundColor=[UIColor whiteColor]; card.layer.cornerRadius=14;
+    card.layer.borderWidth=1.0; card.layer.borderColor=pHair().CGColor;
     self.status.translatesAutoresizingMaskIntoConstraints=NO; [card addSubview:self.status];
     [NSLayoutConstraint activateConstraints:@[
         [self.status.topAnchor constraintEqualToAnchor:card.topAnchor constant:9],
@@ -1865,36 +1872,36 @@ static void startKeepAlive(void){
         [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
         [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12] ]];
 
-    self.tokF=[self f:@"🔑 TDTT API token  (Bearer xxx|yyy) — lưu máy, KHÔNG lên git"];
+    self.tokF=[self f:@"TDTT API token  (Bearer xxx|yyy) — lưu máy, KHÔNG lên git"];
     self.tokF.text=tdttToken();
     [self.tokF addTarget:self action:@selector(tokChanged) forControlEvents:UIControlEventEditingChanged];  // tu luu NGAY khi go -> dong app mo lai khong hoi
-    self.uidF=[self f:@"🆔 UID / link (trống = dùng 👤 Acc chính hoặc Page đang chọn)"];
-    self.countF=[self f:@"🔁 Số lần (0=∞)"]; self.countF.keyboardType=UIKeyboardTypeNumberPad;
-    self.delayF=[self f:@"⏱ Delay"]; self.delayF.keyboardType=UIKeyboardTypeDecimalPad;
+    self.uidF=[self f:@"UID / link (trống = dùng Acc chính hoặc Page đang chọn)"];
+    self.countF=[self f:@"Số lần (0=∞)"]; self.countF.keyboardType=UIKeyboardTypeNumberPad;
+    self.delayF=[self f:@"Delay"]; self.delayF.keyboardType=UIKeyboardTypeDecimalPad;
     self.unitBtn=[self b:@"Giây ⇄" sel:@selector(toggleUnit) color:gray];
     [self.unitBtn.widthAnchor constraintEqualToConstant:86].active=YES;
     UIStackView *drow=[[UIStackView alloc] initWithArrangedSubviews:@[self.countF, self.delayF, self.unitBtn]];
     drow.axis=UILayoutConstraintAxisHorizontal; drow.spacing=6; drow.alignment=UIStackViewAlignmentCenter;
     [self.delayF.widthAnchor constraintEqualToAnchor:self.countF.widthAnchor].active=YES;   // 2 o rong bang nhau, nut don vi co dinh
 
-    self.rotBtn=[self b:@"🔄 Xoay: TẮT" sel:@selector(toggleRotate) color:gray];
-    UIStackView *r0=[self row:@[ [self b:@"📄 Chọn Page/Acc" sel:@selector(doPickPage) color:purple], self.rotBtn ]];
-    UIStackView *r1=[self row:@[ [self b:@"⚙️ Cấu hình UID" sel:@selector(doConfig) color:green],
-                                 [self b:@"▶️ Chạy Job" sel:@selector(doRun) color:fbblue],
-                                 [self b:@"⏹ Dừng" sel:@selector(doStop) color:red] ]];
+    self.rotBtn=[self b:@"Xoay: TẮT" sel:@selector(toggleRotate) color:gray];
+    UIStackView *r0=[self row:@[ [self b:@"Chọn Page/Acc" sel:@selector(doPickPage) color:purple], self.rotBtn ]];
+    UIStackView *r1=[self row:@[ [self b:@"Cấu hình UID" sel:@selector(doConfig) color:green],
+                                 [self b:@"Chạy Job" sel:@selector(doRun) color:fbblue],
+                                 [self b:@"Dừng" sel:@selector(doStop) color:red] ]];
 
     // Chon loai tuong tac farm: chip bam chon -> chi get + xoay cac loai duoc tich.
-    self.typeDefs=@[ @[@"CMT",@"commentfb"], @[@"👍 Like",@"like_all"], @[@"❤️ Love",@"love_all"],
-                     @[@"🤗 Care",@"care_all"], @[@"😆 Haha",@"haha_all"], @[@"😮 Wow",@"wow_all"],
-                     @[@"😢 Sad",@"sad_all"], @[@"😡 Angry",@"angry_all"], @[@"➕ Follow",@"follow_all"] ];
+    self.typeDefs=@[ @[@"CMT",@"commentfb"], @[@"Like",@"like_all"], @[@"Love",@"love_all"],
+                     @[@"Care",@"care_all"], @[@"Haha",@"haha_all"], @[@"Wow",@"wow_all"],
+                     @[@"Sad",@"sad_all"], @[@"Angry",@"angry_all"], @[@"Follow",@"follow_all"] ];
     self.farmTypes=[NSMutableSet setWithArray:@[@"commentfb",@"like_all"]];  // mac dinh: chi CMT (VN) + Like, con lai OFF
     self.typeBtns=[NSMutableArray array];
     NSMutableArray *typeRows=[NSMutableArray array]; NSMutableArray *cur=[NSMutableArray array];
     for (NSInteger i=0;i<(NSInteger)self.typeDefs.count;i++){
         NSArray *d=self.typeDefs[i]; BOOL on=[self.farmTypes containsObject:d[1]];
         UIButton *tb=[UIButton buttonWithType:UIButtonTypeSystem]; [tb setTitle:d[0] forState:0];
-        [tb setTitleColor:[UIColor whiteColor] forState:0]; tb.backgroundColor=on?green:gray;
-        tb.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; tb.layer.cornerRadius=8;
+        [tb setTitleColor:[UIColor whiteColor] forState:0]; tb.backgroundColor=on?pAccent():pSlate();
+        tb.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; tb.layer.cornerRadius=9;
         tb.titleLabel.adjustsFontSizeToFitWidth=YES; tb.titleLabel.minimumScaleFactor=0.6; tb.tag=i;
         [tb addTarget:self action:@selector(toggleType:) forControlEvents:UIControlEventTouchUpInside];
         [tb.heightAnchor constraintEqualToConstant:34].active=YES;
@@ -1904,25 +1911,25 @@ static void startKeepAlive(void){
     if (cur.count) [typeRows addObject:[self row:cur]];
     self.cmtCountry=@"vn";   // mac dinh CMT Viet Nam; bam nut doi theo quoc gia page
     self.cmtBtn=[UIButton buttonWithType:UIButtonTypeSystem];
-    [self.cmtBtn setTitle:[NSString stringWithFormat:@"💬 CMT: %@",[self cmtName:self.cmtCountry]] forState:0];
+    [self.cmtBtn setTitle:[NSString stringWithFormat:@"CMT nước: %@",[self cmtName:self.cmtCountry]] forState:0];
     [self.cmtBtn setTitleColor:[UIColor whiteColor] forState:0]; self.cmtBtn.backgroundColor=gray;
-    self.cmtBtn.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; self.cmtBtn.layer.cornerRadius=8;
+    self.cmtBtn.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; self.cmtBtn.layer.cornerRadius=9;
     self.cmtBtn.titleLabel.adjustsFontSizeToFitWidth=YES; self.cmtBtn.titleLabel.minimumScaleFactor=0.6;
     [self.cmtBtn addTarget:self action:@selector(doCmtCountry) forControlEvents:UIControlEventTouchUpInside];
     [self.cmtBtn.heightAnchor constraintEqualToConstant:34].active=YES;
     [self.cmtBtn.widthAnchor constraintEqualToConstant:150].active=YES;
     self.reactOnCmt=NO;                                     // mac dinh tha reaction/like vao BAI
-    self.reactCmtBtn=[self b:@"👍 Reaction/Like: vào BÀI" sel:@selector(toggleReactCmt) color:gray];
-    UIButton *casinoBtn=[self b:@"🎰 Sửa từ khoá casino (chặn cmt cờ bạc)" sel:@selector(doEditCasino) color:gray];
+    self.reactCmtBtn=[self b:@"Reaction/Like: vào BÀI" sel:@selector(toggleReactCmt) color:gray];
+    UIButton *casinoBtn=[self b:@"Sửa từ khoá casino (chặn cmt cờ bạc)" sel:@selector(doEditCasino) color:gray];
     UILabel *tHdr=[UILabel new]; tHdr.text=@"Loại tương tác:";
-    tHdr.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; tHdr.textColor=[UIColor colorWithWhite:0.33 alpha:1];
+    tHdr.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold]; tHdr.textColor=pMuted();
     UIStackView *tHead=[[UIStackView alloc] initWithArrangedSubviews:@[tHdr,[UIView new],self.cmtBtn]];
     tHead.axis=UILayoutConstraintAxisHorizontal; tHead.alignment=UIStackViewAlignmentCenter; tHead.spacing=6;
 
     self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
     self.out.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
     self.out.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1]; self.out.textColor=[UIColor colorWithWhite:0.92 alpha:1];
-    self.out.layer.cornerRadius=12; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
+    self.out.layer.cornerRadius=14; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
     [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:230].active=YES;
 
     NSMutableArray *vItems=[@[head,card,self.tokF,self.uidF,drow,tHead] mutableCopy];
@@ -1931,7 +1938,7 @@ static void startKeepAlive(void){
     [vItems addObject:casinoBtn];
     [vItems addObjectsFromArray:@[r0,r1,self.out]];
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:vItems];
-    v.axis=UILayoutConstraintAxisVertical; v.spacing=9; v.translatesAutoresizingMaskIntoConstraints=NO;
+    v.axis=UILayoutConstraintAxisVertical; v.spacing=10; v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
     sc.backgroundColor=[UIColor clearColor]; sc.keyboardDismissMode=UIScrollViewKeyboardDismissModeInteractive; sc.alwaysBounceVertical=YES;
     [sc addSubview:v]; [self.view addSubview:sc];
@@ -1947,7 +1954,7 @@ static void startKeepAlive(void){
         [v.trailingAnchor constraintEqualToAnchor:cg.trailingAnchor constant:-10],
         [v.widthAnchor constraintEqualToAnchor:fg.widthAnchor constant:-20] ]];
     [self showStatus];
-    self.out.text=@"1) Dán TDTT token — TỰ LƯU ngay khi gõ (mở lại không hỏi).\n2) '⚙️ Cấu hình UID' — tự lấy acc chính + MỌI page rồi đăng ký (lần đầu / qua 24h).\n3) '📄 Chọn Page/Acc' → chọn 1 trong: 👤 Acc chính · 1 Page · 🔄 Tất cả Page · 🔄 Acc chính + tất cả Page → '▶️ Chạy Job'.";
+    self.out.text=@"1) Dán TDTT token — TỰ LƯU ngay khi gõ (mở lại không hỏi).\n2) 'Cấu hình UID' — tự lấy acc chính + MỌI page rồi đăng ký (lần đầu / qua 24h).\n3) 'Chọn Page/Acc' → chọn 1 trong: Acc chính · 1 Page · Tất cả Page · Acc chính + tất cả Page → 'Chạy Job'.";
     UITapGestureRecognizer *kb=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissKb)];
     kb.cancelsTouchesInView=NO; [self.view addGestureRecognizer:kb];   // tap ra ngoai = tat ban phim
 }
@@ -1990,6 +1997,11 @@ static void startKeepAlive(void){
     [self.view endEditing:YES];
     UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:[CasinoKWVC new]];
     nav.modalPresentationStyle=UIModalPresentationFormSheet;
+    UINavigationBarAppearance *ap=[UINavigationBarAppearance new];   // nav bar premium: trang, title Ink, tint Accent
+    [ap configureWithOpaqueBackground]; ap.backgroundColor=[UIColor whiteColor];
+    ap.titleTextAttributes=@{NSForegroundColorAttributeName:pInk()};
+    nav.navigationBar.standardAppearance=ap; nav.navigationBar.scrollEdgeAppearance=ap;
+    nav.navigationBar.tintColor=pAccent();
     [self presentViewController:nav animated:YES completion:nil];
 }
 
@@ -2014,9 +2026,9 @@ static void startKeepAlive(void){
 }
 - (void)presentPagePicker{
     UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Chọn Page / Acc farm" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    [ac addAction:[UIAlertAction actionWithTitle:@"👤 Acc chính (profile)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setSelfTarget]; }]];
-    [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"🔄 Tất cả Page — xoay (%lu, không gồm acc)",(unsigned long)self.pages.count] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setRotateAll:NO]; }]];
-    [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"🔄 Acc chính + tất cả Page — xoay (%lu)",(unsigned long)self.pages.count] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setRotateAll:YES]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Acc chính (profile)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setSelfTarget]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Tất cả Page — xoay (%lu, không gồm acc)",(unsigned long)self.pages.count] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setRotateAll:NO]; }]];
+    [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Acc chính + tất cả Page — xoay (%lu)",(unsigned long)self.pages.count] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setRotateAll:YES]; }]];
     for (NSInteger i=0;i<(NSInteger)self.pages.count;i++){
         NSDictionary *p=self.pages[i]; NSInteger idx=i;
         [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@  (%@)",p[@"name"],p[@"category"]?:@"?"] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self setPageIdx:idx]; }]];
@@ -2233,7 +2245,7 @@ static void startKeepAlive(void){
     [[UNUserNotificationCenter currentNotificationCenter] addNotificationRequest:rq withCompletionHandler:nil];
     dispatch_async(dispatch_get_main_queue(), ^{
         if ([UIApplication sharedApplication].applicationState==UIApplicationStateActive){
-            UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"🚜 Farm xong" message:msg preferredStyle:UIAlertControllerStyleAlert];
+            UIAlertController *ac=[UIAlertController alertControllerWithTitle:@"Farm xong" message:msg preferredStyle:UIAlertControllerStyleAlert];
             [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
             [self presentViewController:ac animated:YES completion:nil];
         }
@@ -2260,13 +2272,13 @@ static void startKeepAlive(void){
 }
 - (void)persist{
     setCasinoKW([_items componentsJoinedByString:@"\n"]); (void)casinoNormKW();
-    self.title=[NSString stringWithFormat:@"🎰 Từ khoá casino (%lu)",(unsigned long)_items.count];
+    self.title=[NSString stringWithFormat:@"Từ khoá casino (%lu)",(unsigned long)_items.count];
 }
 - (void)viewDidLoad{
     [super viewDidLoad];
     self.view.backgroundColor=[UIColor systemGroupedBackgroundColor];
     [self reloadItems];
-    self.title=[NSString stringWithFormat:@"🎰 Từ khoá casino (%lu)",(unsigned long)_items.count];
+    self.title=[NSString stringWithFormat:@"Từ khoá casino (%lu)",(unsigned long)_items.count];
     self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"Mặc định" style:UIBarButtonItemStylePlain target:self action:@selector(resetDefault)];
     _add=[UITextField new]; _add.placeholder=@"Thêm từ khoá (vd: nổ hũ, 789bet)…"; _add.borderStyle=UITextBorderStyleRoundedRect;

@@ -1,3 +1,45 @@
+## v1.0.76 — FBFarmKit 2026-12-29
+- FIX crash "mở là văng": ép `farmkit/Makefile` ARCHS=arm64 (bỏ arm64e).
+  theos-action@v1 (ko ghim) build thất thường ra binary arm64e-only →
+  app bên-thứ-ba arm64e-only KHÔNG nạp được trên TrollStore (văng ngay).
+- ✅ BẢN HIỆN TẠI. Binary = arm64. Check nhanh khi nghi crash-launch:
+  tải tipa → `file Payload/*.app/FBFarmKit` PHẢI ra `arm64`, ko được `arm64e`.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
+## v1.0.75 — FBFarmKit 2026-12-29
+- Redesign UI premium tối giản: 1 bảng màu thống nhất (pInk/pAccent/pSlate/
+  pRed/pMuted/pHair/pChipTint), bỏ emoji trang trí, logo "F". Review chéo 2 agent.
+- ⚠️ Code đúng nhưng binary ra arm64e-only → crash launch (fix ở v1.0.76).
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
+## v1.0.74 — FBFarmKit 2026-12-29
+- FarmVC picker 4 lựa chọn farm: Acc chính · 1 Page · Tất cả Page ·
+  Acc chính + tất cả Page (cờ rotIncludeSelf). Chọn đơn tự tắt Xoay.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
+## v1.0.73 — FBFarmKit 2026-12-29
+- FIX crash watchdog: farmSelfUid() (fbCall đồng bộ ~35s) chuyển chạy
+  background, ko trên main thread (setSelfTarget/doRun). Bấm Acc chính/
+  Chạy Job ko còn treo main → ko bị iOS kill.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
+## v1.0.72 — FBFarmKit 2026-12-29
+- Farm bằng Acc chính (profile), ko chỉ Page. Full HTTP API 127.0.0.1:9090
+  (/comment /like /react /share /custom). Keepalive chạy nền.
+- ⚠️ Có bug crash khi bấm Acc chính/Chạy Job (fbCall main-thread) → fix v1.0.73.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
+## v1.0.71 — FBFarmKit 2026-12-29
+- FarmVC get-jobs tự xử lý NEED_CONFIG (config-uid lại) + RECHECK;
+  parse data cả 2 shape (array LIVE / {jobs}).
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
 ## 2026-12-10 — SafariCookie 1.1.3
 - SafariCookie 1.1.3: them nhanh TEST cookie-only vao app FB (no token)
 

@@ -1,0 +1,9 @@
+Package: com.hoaqn.fbintsniff
+Name: FB Interact Sniff
+Version: 1.0.0
+Architecture: iphoneos-arm64e
+Description: Log cleartext body tuong tac (like/react/cmt/follow/share/group) app Facebook (research, read-only)
+Author: roothide
+Maintainer: roothide
+Section: Tweaks
+Depends: ellekit

@@ -1,0 +1,50 @@
+name: Build FBIntSniff (dylib research)
+# Tweak LOG-ONLY RIENG: hook chokepoint public (percent-encode / setHTTPBody / str->data)
+# trong app FB de bat BODY THAT cua mutation tuong tac (like/react/cmt/follow/share/group).
+# Ra .deb + .dylib + .plist roi push len release tag 'fbintsniff' de scp vao TweakInject.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'fbintsniff/**'
+      - '.github/workflows/fbintsniff.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Theos
+        uses: Randomblock1/theos-action@v1
+      - name: Build tweak
+        run: |
+          set -eo pipefail
+          BUILD="${{ github.run_number }}"
+          ( cd fbintsniff && make clean || true && make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless )
+          DEB="$(ls fbintsniff/packages/*.deb | head -1)"
+          echo "DEB=$DEB"
+          mkdir -p out _x
+          dpkg-deb -R "$DEB" _x
+          sed -i "s/^Version:.*/Version: 1.0.$BUILD/" _x/DEBIAN/control
+          dpkg-deb -Zxz -b _x out/FBIntSniff.deb
+          find _x -name 'FBIntSniff.dylib' -exec cp {} out/ \;
+          find _x -name 'FBIntSniff.plist' -exec cp {} out/ \;
+          echo "--- arch check (phai co arm64 cho iPhone6s) ---"
+          find out -name '*.dylib' -exec file {} \;
+          ls -l out
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: fbintsniff
+          name: FB Interact Sniff (log body tuong tac, research)
+          body: |
+            Tweak log-only RIENG: hook stringByAddingPercentEncoding / setHTTPBody / dataUsingEncoding
+            trong com.facebook.Facebook, ghi cleartext body co variables/doc_id/reaction... ra
+            <FB container>/Documents/fb_int_capture.log. Moi dong co HOOK= de biet chokepoint nao bat duoc.
+            Cai: scp FBIntSniff.dylib + FBIntSniff.plist vao /var/jb/usr/lib/TweakInject/ roi respring.
+          files: |
+            out/FBIntSniff.deb
+            out/FBIntSniff.dylib
+            out/FBIntSniff.plist
+          fail_on_unmatched_files: false

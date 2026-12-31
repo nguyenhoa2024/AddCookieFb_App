@@ -20,7 +20,32 @@ static long gApiBytes = 0;
 static const long kCap = 4L*1024*1024;   // tran 4MB thi ngung ghi
 
 // ---------- REG JSON (NSJSONSerialization) ----------
-static BOOL regRelevant(NSString *low){
+// FIX overhead (cross-review HIGH): scan RAW BYTE (case-fold ASCII) TRUOC khi alloc NSString.
+// Ban cu alloc NSString + lowercaseString (2 ban copy toi 300KB) tren MOI JSON op -> memory
+// pressure tren 6s 2GB -> splash->home (cung lop loi voi hook Foundation da go o FBIntSniff).
+// Gio chi alloc khi da match keyword (hiem). Keyword von lowercase; byteCI fold haystack.
+static BOOL byteCI(const unsigned char *h, NSUInteger hlen, const char *n){
+    size_t nlen = strlen(n);
+    if (!nlen || hlen < nlen) return NO;
+    NSUInteger last = hlen - nlen;
+    for (NSUInteger i = 0; i <= last; i++){
+        size_t j = 0;
+        for (; j < nlen; j++){
+            unsigned char c = h[i+j];
+            if (c >= 'A' && c <= 'Z') c += 32;
+            if (c != (unsigned char)n[j]) break;
+        }
+        if (j == nlen) return YES;
+    }
+    return NO;
+}
+static BOOL anyKW(NSData *data, NSArray<NSString*> *kw){
+    const unsigned char *b = (const unsigned char *)data.bytes;
+    NSUInteger len = data.length;
+    for (NSString *k in kw) if (byteCI(b, len, k.UTF8String)) return YES;
+    return NO;
+}
+static NSArray *regKW(void){
     static NSArray *kw;
     if (!kw) kw = @[@"firstname", @"lastname", @"reg_instance", @"birthday",
                     @"encrypted_msisdn", @"advertiser_id", @"family_device_id",
@@ -29,16 +54,15 @@ static BOOL regRelevant(NSString *low){
                     @"new_user_id", @"session_key", @"oauth_token", @"access_token",
                     @"confirmation_code", @"sso_", @"attribution", @"aac",
                     @"cloud_trust", @"attest", @"client_registration"];
-    for (NSString *k in kw) if ([low rangeOfString:k].location != NSNotFound) return YES;
-    return NO;
+    return kw;
 }
 
 static void regLog(NSString *tag, NSData *data){
     @try{
         if (gBytes > kCap || data.length == 0 || data.length > 300000) return;
+        if (!anyKW(data, regKW())) return;              // BYTE scan TRUOC, chua alloc NSString
         NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
         if (!s.length) return;
-        if (!regRelevant(s.lowercaseString)) return;
         NSString *entry = [NSString stringWithFormat:@"\n===== %@ | %@ | %lu bytes =====\n%@\n",
                            [NSDate date], tag, (unsigned long)data.length, s];
         NSData *ed = [entry dataUsingEncoding:NSUTF8StringEncoding];
@@ -52,7 +76,7 @@ static void regLog(NSString *tag, NSData *data){
 // ---------- API TUONG TAC (like/react/cmt/follow/share/story/group) ----------
 // Loc rieng cac GraphQL mutation/variables tuong tac (nho, RASP-safe cung tang JSON).
 // Telemetry/pigeon thuong >6KB -> loai bang size; chi giu payload tuong tac nho.
-static BOOL apiRelevant(NSString *low){
+static NSArray *apiKW(void){
     static NSArray *kw;
     if (!kw) kw = @[@"feedback_id", @"feedback_reaction", @"reaction_type", @"ufi",
                     @"comment_create", @"commentcreate", @"add_comment", @"inline_comment",
@@ -60,14 +84,14 @@ static BOOL apiRelevant(NSString *low){
                     @"sharesheet", @"storyviewer", @"story_bucket", @"bucket_id",
                     @"group_join", @"groupjoin", @"join_group", @"membership",
                     @"og_action", @"doc_id", @"friendly_name"];
-    for (NSString *k in kw) if ([low rangeOfString:k].location != NSNotFound) return YES;
-    return NO;
+    return kw;
 }
 static void apiLog(NSData *data){
     @try{
         if (gApiBytes > kCap || data.length < 40 || data.length > 6000) return;   // bo telemetry to
+        if (!anyKW(data, apiKW())) return;              // BYTE scan TRUOC, chua alloc NSString
         NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-        if (!s.length || !apiRelevant(s.lowercaseString)) return;
+        if (!s.length) return;
         NSString *entry = [NSString stringWithFormat:@"\n===== %@ | %lu bytes =====\n%@\n",
                            [NSDate date], (unsigned long)data.length, s];
         NSData *ed = [entry dataUsingEncoding:NSUTF8StringEncoding];

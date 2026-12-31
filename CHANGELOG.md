@@ -1,3 +1,14 @@
+## FBRegSniff — 2026-12-31 (research) — FIX overhead hook NSJSON (cross-review HIGH) ✅
+- **Gốc lỗi (cùng lớp với FBIntSniff bản cũ):** `regLog`/`apiLog` alloc `NSString` +
+  `lowercaseString` (2 bản copy tới 300KB) trên **MỌI** NSJSON op TRƯỚC khi lọc keyword →
+  memory pressure trên 6s 2GB → splash→home. Đây là lý do GIỮ FBRegSniff DISABLED.
+- **Vá tại source (không try/catch che):** thêm `byteCI()` (so khớp substring case-fold trên
+  RAW BYTE) + `anyKW(NSData*, kw)` quét thẳng `data.bytes`. `regLog`/`apiLog` giờ **quét byte
+  TRƯỚC**, chỉ alloc NSString khi đã match (hiếm). BỎ hẳn `lowercaseString`. Keyword list
+  tách ra `regKW()`/`apiKW()` (vẫn lowercase). Hook App Attest + %ctor giữ nguyên.
+- Kết quả: loại bỏ 2× alloc 300KB/op (thủ phạm memory pressure); CPU scan như cũ nhưng không
+  gây allocator churn. → FBRegSniff an toàn để bật lại khi cần nghiên cứu reg.
+
 ## FBIntSniff 1.0.10 — 2026-12-31 (research) — BẢN NHẸ, BỎ tầng Foundation ✅ (fix FB suspend)
 - **A/B trên 5.21 phát hiện: tweak làm FB mở dở dang** (splash → về home), gỡ tweak thì FB
   chạy bình thường tới màn login. KHÔNG crash (0 file .ips). Thủ phạm: 2 hook

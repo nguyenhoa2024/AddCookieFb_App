@@ -1,3 +1,16 @@
+## FBIntSniff 1.0.10 — 2026-12-31 (research) — BẢN NHẸ, BỎ tầng Foundation ✅ (fix FB suspend)
+- **A/B trên 5.21 phát hiện: tweak làm FB mở dở dang** (splash → về home), gỡ tweak thì FB
+  chạy bình thường tới màn login. KHÔNG crash (0 file .ips). Thủ phạm: 2 hook
+  `dataUsingEncoding:`/`percent-encoding` chạy hàng nghìn lần/giây lúc launch → chậm →
+  iOS suspend. Mà 2 hook này đã chứng minh bắt được = 0 (body ở C++/Tigon) → thừa + hại.
+- **Viết lại BẢN NHẸ (~0 overhead):** BỎ hẳn mọi hook Foundation + máy `cap/looksLikeBody`.
+  Chỉ giữ 2 hook fire THƯA (per-request): `FBNetworkerRequest -httpRequestDidStart:`
+  (callPath + loggingProperties=request_friendly_name + purpose → `fb_net_start.log`) và
+  `FBGraphQLQuery -parameters` (bắt thẳng **variables** qua kết quả `%orig`, KHÔNG gọi lại
+  `[self parameters]` → tránh đệ quy; interaction → `fb_gql_capture.log`, mọi query →
+  catalog `fb_gql_all.log`). Class-probe chạy 1 lần từ hook đầu. → vừa an toàn FB vừa
+  giữ khả năng soi hot-path.
+
 ## FBIntSniff 1.0.9 — 2026-12-31 (research) — HOT-PATH THẬT = FBNetworkerRequest ✅
 - Xác nhận trên máy 5.21: `FBGraphQLRequest.setFriendlyName:` (legacy) KHÔNG fire;
   **`FBNetworkerRequest` MỚI là hot-path** (setName: đã fire). Nhưng setName: fire QUÁ

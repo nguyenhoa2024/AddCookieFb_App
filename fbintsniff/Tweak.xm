@@ -20,6 +20,8 @@ static NSString *gPath;
 static long gBytes = 0;
 static const long kCap = 8L*1024*1024;   // tran 8MB thi ngung ghi
 static void runtimeDump(void);           // forward-ref: trigger tu hook post-load
+static void enumNames(void);             // enumerate ten class tren MAIN thread (an toan)
+static NSString *gListPath;
 
 // Chu ky manh cua body tuong tac (telemetry NSJSON KHONG co "variables"/"fb_api_req").
 // Dung literal search (nhanh) tren chuoi goc; field name GraphQL von lowercase.
@@ -76,7 +78,9 @@ static void maybeDump(void){
     static BOOL done = NO;
     if (done) return;
     done = YES;
-    @try{ runtimeDump(); }@catch(__unused NSException *e){}
+    @try{ runtimeDump(); }@catch(__unused NSException *e){}   // objc_getClass probe (hook-thread safe)
+    // objc_copyClassList CRASH tu hook thread -> dispatch sang MAIN (on dinh runtime).
+    dispatch_async(dispatch_get_main_queue(), ^{ @try{ enumNames(); }@catch(__unused NSException *e){} });
 }
 
 %hook NSString
@@ -165,6 +169,45 @@ static void logGQL(NSString *fn, NSString *qname, NSString *params){
 }
 %end
 
+// FBNetworkerRequest = tang HTTP hot-path (113 method), co name/callPath. Hook setName:
+// de xem networker co fire ko + ten request thuc te (friendly name o day?).
+@interface FBNetworkerRequest : NSObject
+- (id)callPath;
+@end
+%hook FBNetworkerRequest
+- (void)setName:(id)nm {
+    %orig;
+    @try{
+        NSString *nms=[nm description];
+        NSString *cp=[[self callPath] description];
+        logAll(nms, cp ?: @"(networker)");
+    }@catch(__unused NSException *e){}
+}
+%end
+
+// enumerate TEN class tren MAIN thread (objc_copyClassList an toan o main, crash o hook thread).
+// CHI ten (ko class_copyMethodList -> tranh crash realize class la). -> fb_int_classlist.log
+static void enumNames(void){
+    @autoreleasepool {
+        const char *path=[gListPath fileSystemRepresentation];
+        if(!path) return;
+        FILE *f=fopen(path,"w"); if(!f) return;
+        setvbuf(f,NULL,_IONBF,0);
+        unsigned int total=0;
+        Class *all=objc_copyClassList(&total);
+        fprintf(f,"total=%u\n",total);
+        const char *keys[]={"GraphQL","Mutation","Tigon","Relay","Networker","Liger","Pando",0};
+        for(unsigned int i=0;i<total;i++){
+            const char *cn=class_getName(all[i]);
+            if(!cn) continue;
+            for(int k=0;keys[k];k++){ if(strstr(cn,keys[k])){ fprintf(f,"%s\n",cn); break; } }
+        }
+        if(all) free(all);
+        fprintf(f,"=== done ===\n");
+        fclose(f);
+    }
+}
+
 // ---------- RUNTIME DISCOVERY (read-only) ----------
 // 3 chokepoint Foundation ko bat duoc body (FB rap trong C++/Tigon). Dump ObjC runtime
 // luc chay (bo nho da giai ma) de tim DUNG class/method FB dung serialize/gui request
@@ -217,6 +260,7 @@ static void runtimeDump(void){
         gPath = [docs stringByAppendingPathComponent:@"fb_int_capture.log"];
         gGqlPath = [docs stringByAppendingPathComponent:@"fb_gql_capture.log"];
         gGqlAllPath = [docs stringByAppendingPathComponent:@"fb_gql_all.log"];
+        gListPath = [docs stringByAppendingPathComponent:@"fb_int_classlist.log"];
         NSString *mark = [NSString stringWithFormat:@"\n##### FBIntSniff loaded %@ pid=%d #####\n",
                           [NSDate date], getpid()];
         NSData *ed = [mark dataUsingEncoding:NSUTF8StringEncoding];

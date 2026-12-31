@@ -1,3 +1,19 @@
+## fb_api_interact — 2026-12-31 — FULL API LIVE TEST + fix từ phát hiện thực tế ✅
+- **Test LIVE trên 5.21** (uid 61597203621998, token FarmKit 9090, FB CRASH=0 suốt): verify before/after
+  trên content của chính acc (post privacy=SELF → thao tác → xoá). Toàn bộ chạy ON-device, token ko rời máy.
+- **Phát hiện mới (lật kết quả cũ):**
+  - **Sửa comment DÙNG ĐƯỢC qua REST**: `POST /{cid}` + `message=` → sửa thật (đọc lại đã đổi). Trước tưởng
+    "missing/GraphQL-only". → **thêm `M.edit_comment(cid,msg)`** (RETEST wrapper: success + readback khớp).
+  - **CARE SET ĐƯỢC qua REST** trên object self/page (viewer_reaction=CARE, typecount=1, LIVE 31/12) — trước
+    #200 (03/12, group/object khác) ⇒ tuỳ object. → **thêm CARE vào `M.REACT_REST`**. THANKFUL vẫn #200.
+  - **React trên COMMENT = #100** "does not support this operation" (REST ko hỗ trợ, cần GraphQL) → ghi chú
+    `M.react_cmt` trả #100.
+- **Verified LIVE_PASS**: me/get/avatar_url/pages(×2)/post/comment/reply/edit_comment/delete(status→gone)/
+  cmt_status/react 6 cổ điển+CARE (viewer_reaction đúng type, đổi reaction, unreact→NONE)/like/share(link→feed)/
+  photo(feed)/upload_photo/resolve_page. **BLOCKED** (cần target thứ 2): follow/group/page-admin.
+- Sửa comment stale `46980/46981`→`9090` (lua:77). Đồng bộ bản FBGraphQLLog. Doc `FB_API_CAPABILITIES.md`
+  sửa port 46980→9090 + reconcile CARE (tuỳ object) + thêm dòng Sửa comment.
+
 ## FBRegSniff — 2026-12-31 (research) — FIX overhead hook NSJSON (cross-review HIGH) ✅
 - **Gốc lỗi (cùng lớp với FBIntSniff bản cũ):** `regLog`/`apiLog` alloc `NSString` +
   `lowercaseString` (2 bản copy tới 300KB) trên **MỌI** NSJSON op TRƯỚC khi lọc keyword →

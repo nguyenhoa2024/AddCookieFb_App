@@ -74,7 +74,7 @@ local function _fetch_token()
   return nil
 end
 
--- Moi lan CHAY lay token tu 46980/46981 (= acc dang login hien tai), cache trong 1 lan chay,
+-- Moi lan CHAY lay token tu FarmKit 9090 (= acc dang login hien tai), cache trong 1 lan chay,
 -- chi refresh khi loi 190. Khong luu file -> doi acc la tu dong khop acc moi.
 function M.get_token(force)
   if (not force) and _token then return _token end
@@ -223,6 +223,8 @@ end
 
 function M.comment(obj, msg) return _call("POST", "/"..obj.."/comments", { message = msg, format = "json", locale = _locale() }) end
 function M.reply(cmt, msg)   return _call("POST", "/"..cmt.."/comments", { message = msg, format = "json", locale = _locale() }) end
+-- SUA comment da co (LIVE 2026-12-31): POST /{cid} message= -> sua noi dung THAT (doc lai da doi). Khac reply (tao con).
+function M.edit_comment(cmt, msg) return _call("POST", "/"..cmt, { message = msg, format = "json" }) end
 function M.like(obj)         return _call("POST", "/"..obj.."/likes",     { format = "json" }) end
 function M.react(obj, t)     return _call("POST", "/"..obj.."/reactions", { type = string.upper(t), format = "json" }) end
 function M.unreact(obj)      return _call("DELETE","/"..obj.."/likes",    nil) end
@@ -333,14 +335,19 @@ function M.page_remove_admin(page_id, uid)
   return (_call_tok(tok, "DELETE", "/v19.0/" .. page_id .. "/roles", { user = tostring(uid) }))
 end
 
--- ===== REPLY / REACT COMMENT (cung endpoint, truyen comment id) =====
+-- ===== REACT COMMENT =====
+-- LUU Y (LIVE 2026-12-31): reaction tren COMMENT qua REST POST /{cid}/reactions tra "(#100) does not
+--   support this operation" => comment-reaction KHONG lam duoc qua REST (chi GraphQL). Giu ham de tuong
+--   thich nhung se tra #100. Reaction CHI set duoc tren POST.
 function M.react_cmt(cmt, t) return M.react(cmt, t) end
 
--- Reaction SET DUOC qua REST /reactions (do LIVE 2026-12-03, object non-group):
---   6 co dien LIKE/LOVE/WOW/HAHA/SAD/ANGRY -> thay doi viewer_reaction dung type.
--- CARE/THANKFUL/PRIDE/FIRE/HUNDRED: nam trong enum hop le nhung set -> "(#200) Permissions error" => CHI lam duoc qua GUI.
--- GROUP post: ca edge /reactions bi chan ("Unsupported post request"); chi /likes (composite gid_pid) an (plain like).
-M.REACT_REST = { LIKE=true, LOVE=true, WOW=true, HAHA=true, SAD=true, ANGRY=true }
+-- Reaction SET DUOC qua REST /reactions tren POST (viewer_reaction doi dung type):
+--   6 co dien LIKE/LOVE/WOW/HAHA/SAD/ANGRY -> OK (LIVE 2026-12-03 + 2026-12-31).
+--   CARE -> LIVE 2026-12-31 (uid 61597203621998, self-post): viewer_reaction=CARE, typecount=1 => SET DUOC
+--     qua REST tren object self/page. (2026-12-03 tung tra #200 tren object khac/group -> tuy object.)
+--   THANKFUL/PRIDE/FIRE/HUNDRED: van "(#200) Permissions error" (THANKFUL verified 2026-12-31) => CHI qua GUI.
+-- GROUP post: edge /reactions bi chan ("Unsupported post request"); chi /likes (composite gid_pid) an (plain like).
+M.REACT_REST = { LIKE=true, LOVE=true, WOW=true, HAHA=true, SAD=true, ANGRY=true, CARE=true }
 
 -- object con song/ truy cap duoc khong? GET BARE id (group tra composite). true=song, false=chet.
 function M.alive(id)

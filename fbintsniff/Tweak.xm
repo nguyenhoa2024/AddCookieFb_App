@@ -15,6 +15,7 @@
 static NSString *gPath;
 static long gBytes = 0;
 static const long kCap = 8L*1024*1024;   // tran 8MB thi ngung ghi
+static void runtimeDump(void);           // forward-ref: trigger tu hook post-load
 
 // Chu ky manh cua body tuong tac (telemetry NSJSON KHONG co "variables"/"fb_api_req").
 // Dung literal search (nhanh) tren chuoi goc; field name GraphQL von lowercase.
@@ -63,12 +64,25 @@ static void capData(NSString *src, NSData *d){
     }@catch(__unused NSException *e){}
 }
 
+// Trigger dump 1 lan tu bat ky hook nao fire post-load (class FB da day du).
+// DUNG co BOOL set-truoc (KHONG dispatch_once): runtimeDump noi bo goi dataUsingEncoding:
+// -> re-enter hook -> dispatch_once cung token = DEADLOCK. Set done=YES truoc khi dump
+// de call lap vao bail ngay.
+static void maybeDump(void){
+    static BOOL done = NO;
+    if (done) return;
+    done = YES;
+    @try{ runtimeDump(); }@catch(__unused NSException *e){}
+}
+
 %hook NSString
 - (NSString *)stringByAddingPercentEncodingWithAllowedCharacters:(NSCharacterSet *)set {
+    maybeDump();
     @try{ cap(@"PCT", self); }@catch(__unused NSException *e){}
     return %orig;
 }
 - (NSData *)dataUsingEncoding:(NSStringEncoding)enc {
+    maybeDump();
     @try{ cap(@"STR2DATA", self); }@catch(__unused NSException *e){}
     return %orig;
 }
@@ -76,6 +90,7 @@ static void capData(NSString *src, NSData *d){
 
 %hook NSMutableURLRequest
 - (void)setHTTPBody:(NSData *)body {
+    maybeDump();
     @try{ capData(@"HTTPBODY", body); }@catch(__unused NSException *e){}
     %orig;
 }
@@ -111,10 +126,14 @@ static void runtimeDump(void){
         [fh seekToEndOfFile];
         unsigned int total=0;
         Class *all = objc_copyClassList(&total);
+        [fh writeData:[[NSString stringWithFormat:@"total_classes=%u\n", total] dataUsingEncoding:NSUTF8StringEncoding]];
         NSArray *keys = @[@"Tigon",@"GraphQL",@"Networker",@"FBHTTP",@"FBRequest",@"Mutation",
                           @"FBNetwork",@"Liger",@"FBGraph",@"RequestBody",@"MutationRequest",@"Pando"];
         for(unsigned int i=0;i<total;i++){
-            NSString *n = [NSString stringWithUTF8String:class_getName(all[i])];
+            const char *cn = class_getName(all[i]);
+            if(!cn) continue;
+            NSString *n = [NSString stringWithUTF8String:cn];
+            if(!n) continue;
             for(NSString *k in keys){ if([n rangeOfString:k].location!=NSNotFound){ dumpClass(all[i], fh); break; } }
         }
         if(all) free(all);
@@ -132,8 +151,7 @@ static void runtimeDump(void){
         NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:gPath];
         if (fh){ [fh seekToEndOfFile]; [fh writeData:ed]; [fh closeFile]; }
         else   { [ed writeToFile:gPath atomically:YES]; }
-        // DONG BO ngay trong %ctor: moi class FB da load xong truoc tweak, khong can cho;
-        // chay nen (background queue) bi mat khi FB ko giu foreground -> lam thang o day.
-        runtimeDump();
+        // runtimeDump() KHONG goi o %ctor (luc nay objc_copyClassList tra 0 - class FB
+        // chua dang ky). Trigger tu lan dau hook dataUsingEncoding: fire (post-load).
     }
 }

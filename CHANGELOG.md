@@ -1,3 +1,11 @@
+## FBIntSniff 1.0.3 — 2026-12-31 (research) — fix trigger dump
+- %ctor dump FAIL: `objc_copyClassList` lúc %ctor trả 0 (class FB chưa đăng ký khi
+  tweak load sớm) → classes.log chỉ 38 byte header. Chuyển trigger dump sang lần đầu
+  một trong 3 hook (PCT/STR2DATA/HTTPBODY) fire post-load, dùng cờ BOOL set-trước
+  (KHÔNG dispatch_once vì runtimeDump gọi dataUsingEncoding: → re-enter hook → deadlock).
+- Ghi thêm `total_classes=N` để chẩn đoán. FB ko giữ foreground qua SSH (uiopen→home,
+  app suspended) nên block nền ko chạy — hook post-load né được cả 2 vấn đề.
+
 ## FBIntSniff 1.0.2 — 2026-12-31 (research) — runtime class dump
 - Test thực tế 5.21: 3 chokepoint Foundation (percent-encode/setHTTPBody/str→data)
   bắt **0 block** trong khi regsniff bắt 77 block cùng lúc → body tương tác FB ráp

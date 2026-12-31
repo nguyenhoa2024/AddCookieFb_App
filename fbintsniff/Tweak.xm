@@ -11,6 +11,9 @@
 // Ket qua: <FB container>/Documents/fb_int_capture.log (doc qua SSH). CHI LOG, khong sua.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
+#include <stdio.h>
+#include <string.h>
+#include <ctype.h>
 
 static NSString *gPath;
 static long gBytes = 0;
@@ -100,44 +103,52 @@ static void maybeDump(void){
 // 3 chokepoint Foundation ko bat duoc body (FB rap trong C++/Tigon). Dump ObjC runtime
 // luc chay (bo nho da giai ma) de tim DUNG class/method FB dung serialize/gui request
 // -> tu do viet hook dung tang o ban sau. Ghi ra fb_int_classes.log.
-static void dumpClass(Class c, NSFileHandle *fh){
-    unsigned int n=0;
-    Method *m = class_copyMethodList(c, &n);
-    NSMutableString *s = [NSMutableString stringWithFormat:@"\n@ %s  (%u methods)\n", class_getName(c), n];
-    for(unsigned int i=0;i<n;i++){
-        NSString *ss = [NSString stringWithUTF8String:sel_getName(method_getName(m[i]))];
-        NSString *low = ss.lowercaseString;
-        if([low containsString:@"body"]||[low containsString:@"http"]||[low containsString:@"serial"]||
-           [low containsString:@"variable"]||[low containsString:@"param"]||[low containsString:@"encode"]||
-           [low containsString:@"request"]||[low containsString:@"data"]||[low containsString:@"send"]||
-           [low containsString:@"submit"]||[low containsString:@"start"]||[low containsString:@"doc"])
-            [s appendFormat:@"   - %@\n", ss];
+// case-insensitive substring (tu viet, tranh strcasestr dinh -Werror tren vai SDK).
+static int ci_contains(const char *hay, const char *needle){
+    if(!hay||!needle) return 0;
+    size_t nl=strlen(needle);
+    for(const char *h=hay; *h; h++){
+        size_t i=0;
+        while(i<nl && h[i] && tolower((unsigned char)h[i])==tolower((unsigned char)needle[i])) i++;
+        if(i==nl) return 1;
     }
-    if(m) free(m);
-    @try{ [fh writeData:[s dataUsingEncoding:NSUTF8StringEncoding]]; }@catch(__unused NSException *e){}
+    return 0;
 }
+// PURE C: fopen/fprintf/strstr - KHONG NSString/NSFileHandle -> tranh filehandle-nil,
+// tranh reentrancy dataUsingEncoding:, nhanh (ko alloc ObjC/class) -> ko watchdog.
 static void runtimeDump(void){
     @autoreleasepool {
         NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-        NSString *p = [docs stringByAppendingPathComponent:@"fb_int_classes.log"];
-        [@"=== FBIntSniff runtime class dump ===\n" writeToFile:p atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:p];
-        if(!fh) return;
-        [fh seekToEndOfFile];
+        NSString *pp = [docs stringByAppendingPathComponent:@"fb_int_classes.log"];
+        const char *path = [pp fileSystemRepresentation];
+        if(!path) return;
+        FILE *f = fopen(path, "w");
+        if(!f) return;
         unsigned int total=0;
         Class *all = objc_copyClassList(&total);
-        [fh writeData:[[NSString stringWithFormat:@"total_classes=%u\n", total] dataUsingEncoding:NSUTF8StringEncoding]];
-        NSArray *keys = @[@"Tigon",@"GraphQL",@"Networker",@"FBHTTP",@"FBRequest",@"Mutation",
-                          @"FBNetwork",@"Liger",@"FBGraph",@"RequestBody",@"MutationRequest",@"Pando"];
+        fprintf(f, "=== FBIntSniff runtime class dump ===\ntotal_classes=%u\n", total);
+        const char *ckeys[] = {"Tigon","GraphQL","Networker","FBHTTP","FBRequest","Mutation",
+                               "FBNetwork","Liger","FBGraph","RequestBody","Pando",0};
+        const char *mkeys[] = {"body","http","serial","variable","param","encode",
+                               "request","data","send","submit","start","doc",0};
         for(unsigned int i=0;i<total;i++){
             const char *cn = class_getName(all[i]);
             if(!cn) continue;
-            NSString *n = [NSString stringWithUTF8String:cn];
-            if(!n) continue;
-            for(NSString *k in keys){ if([n rangeOfString:k].location!=NSNotFound){ dumpClass(all[i], fh); break; } }
+            int match=0;
+            for(int k=0; ckeys[k]; k++){ if(strstr(cn, ckeys[k])){ match=1; break; } }
+            if(!match) continue;
+            unsigned int n=0;
+            Method *m = class_copyMethodList(all[i], &n);
+            fprintf(f, "\n@ %s  (%u methods)\n", cn, n);
+            for(unsigned int j=0;j<n && m;j++){
+                const char *sel = sel_getName(method_getName(m[j]));
+                if(!sel) continue;
+                for(int mk=0; mkeys[mk]; mk++){ if(ci_contains(sel, mkeys[mk])){ fprintf(f, "   - %s\n", sel); break; } }
+            }
+            if(m) free(m);
         }
         if(all) free(all);
-        [fh closeFile];
+        fclose(f);
     }
 }
 

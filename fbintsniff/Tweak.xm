@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
+#include <time.h>
 
 static NSString *gPath;
 static long gBytes = 0;
@@ -99,6 +100,56 @@ static void maybeDump(void){
 }
 %end
 
+// ---------- GRAPHQL CAPTURE (tang DUNG: truoc Tigon C++ serialize) ----------
+// Class probe tim ra: FBGraphQLRequest co setFriendlyName:/query/queryID;
+// FBGraphQLQuery co queryName/parameters (= variables). Day la noi body tuong tac
+// con la NSDictionary cleartext TRUOC khi Tigon form-encode. Chi doc method object-
+// return (ABI an toan), KHONG dung scalar init (tranh sai type). Ghi fb_gql_capture.log.
+@interface FBGraphQLQuery : NSObject
+- (id)parameters;
+- (id)queryName;
+@end
+@interface FBGraphQLRequest : NSObject
+- (id)query;
+@end
+
+static NSString *gGqlPath;
+static BOOL isInteraction(NSString *low){
+    if(!low.length) return NO;
+    static NSArray *kw;
+    if(!kw) kw=@[@"reaction",@"feedback",@"comment",@"ufi",@"subscribe",@"follow",
+                 @"reshare",@"share",@"group",@"join",@"like",@"poke",@"sticker",@"react",@"member"];
+    for(NSString *k in kw) if([low rangeOfString:k].location!=NSNotFound) return YES;
+    return NO;
+}
+static void logGQL(NSString *fn, NSString *qname, NSString *params){
+    @try{
+        const char *path=[gGqlPath fileSystemRepresentation];
+        if(!path) return;
+        FILE *f=fopen(path,"a"); if(!f) return;
+        setvbuf(f,NULL,_IONBF,0);
+        fprintf(f,"\n===== %ld | fn=%s | query=%s =====\n%s\n",
+            (long)time(NULL), fn?[fn UTF8String]:"", qname?[qname UTF8String]:"",
+            params?[params UTF8String]:"(nil)");
+        fclose(f);
+    }@catch(__unused NSException *e){}
+}
+
+%hook FBGraphQLRequest
+- (void)setFriendlyName:(id)fn {
+    %orig;
+    @try{
+        NSString *fns = [fn description];
+        id q = [self query];
+        NSString *qname = q ? [[q queryName] description] : nil;
+        if(isInteraction([fns lowercaseString]) || isInteraction([qname lowercaseString])){
+            id params = q ? [q parameters] : nil;
+            logGQL(fns, qname, [params description]);
+        }
+    }@catch(__unused NSException *e){}
+}
+%end
+
 // ---------- RUNTIME DISCOVERY (read-only) ----------
 // 3 chokepoint Foundation ko bat duoc body (FB rap trong C++/Tigon). Dump ObjC runtime
 // luc chay (bo nho da giai ma) de tim DUNG class/method FB dung serialize/gui request
@@ -149,6 +200,7 @@ static void runtimeDump(void){
     @autoreleasepool {
         NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
         gPath = [docs stringByAppendingPathComponent:@"fb_int_capture.log"];
+        gGqlPath = [docs stringByAppendingPathComponent:@"fb_gql_capture.log"];
         NSString *mark = [NSString stringWithFormat:@"\n##### FBIntSniff loaded %@ pid=%d #####\n",
                           [NSDate date], getpid()];
         NSData *ed = [mark dataUsingEncoding:NSUTF8StringEncoding];

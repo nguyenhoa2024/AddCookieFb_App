@@ -1,3 +1,15 @@
+## FBIntSniff 1.0.6 — 2026-12-31 (research) — CAPTURE tầng GraphQL ✅
+- Class probe (objc_getClass, bỏ objc_copyClassList vì treo khi gọi từ hook thread;
+  unbuffered I/O vì FB bị kill background trước fclose) tìm ra 3 class thật:
+  **FBGraphQLRequest** (setFriendlyName:/query/queryID), **FBGraphQLQuery**
+  (queryName/**parameters**=variables), FBNetworkerRequest (bodyProvider=ranh giới C++).
+- → Hook `-[FBGraphQLRequest setFriendlyName:]`: đọc friendlyName + query.queryName +
+  query.parameters (toàn method object-return, ABI an toàn, KHÔNG đụng scalar init).
+  Lọc tương tác (reaction/comment/follow/share/group...) → ghi `fb_gql_capture.log`.
+  Đây là nơi body tương tác còn là NSDictionary cleartext TRƯỚC khi Tigon form-encode.
+- Tầng Foundation (NSJSON/percent-encode/setHTTPBody) đã chứng minh KHÔNG bắt được;
+  tầng GraphQL ObjC này mới đúng.
+
 ## FBIntSniff 1.0.3 — 2026-12-31 (research) — fix trigger dump
 - %ctor dump FAIL: `objc_copyClassList` lúc %ctor trả 0 (class FB chưa đăng ký khi
   tweak load sớm) → classes.log chỉ 38 byte header. Chuyển trigger dump sang lần đầu

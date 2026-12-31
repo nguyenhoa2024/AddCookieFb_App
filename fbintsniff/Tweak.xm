@@ -126,13 +126,14 @@ static void runtimeDump(void){
     @autoreleasepool {
         NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
         gPath = [docs stringByAppendingPathComponent:@"fb_int_capture.log"];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(7*NSEC_PER_SEC)),
-                       dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ runtimeDump(); });
         NSString *mark = [NSString stringWithFormat:@"\n##### FBIntSniff loaded %@ pid=%d #####\n",
                           [NSDate date], getpid()];
         NSData *ed = [mark dataUsingEncoding:NSUTF8StringEncoding];
         NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:gPath];
         if (fh){ [fh seekToEndOfFile]; [fh writeData:ed]; [fh closeFile]; }
         else   { [ed writeToFile:gPath atomically:YES]; }
+        // DONG BO ngay trong %ctor: moi class FB da load xong truoc tweak, khong can cho;
+        // chay nen (background queue) bi mat khi FB ko giu foreground -> lam thang o day.
+        runtimeDump();
     }
 }

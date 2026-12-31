@@ -1,3 +1,13 @@
+## FarmKit 1.0.1 — 2026-12-31 — Farm Job: bỏ nút KHÔNG chạy trên link khách + polish UI ✅
+- **Bỏ nút "Care" khỏi Farm Job** (`main.m` typeDefs): farm chỉ nhắm **link khách** (bài người khác),
+  mà CARE qua REST trên object người khác = `#200` → nút vô dụng, gây job fail. (CARE chỉ set được trên
+  bài CỦA MÌNH — không liên quan farm.) Còn 8 nút đều chạy trên link khách: CMT/Like/Love/Haha/Wow/Sad/Angry/Follow.
+- Gỡ toast cảnh báo care + bỏ `care` khỏi REACT set (`currentFields`). Guard `#200` ở handler giữ lại (phòng job care lạ từ server).
+- **Polish UI/UX:** thêm emoji nhận diện nhanh cho chip loại tương tác (💬 CMT · 👍 Like · ❤️ Love · 😆 Haha ·
+  😮 Wow · 😢 Sad · 😡 Angry · ➕ Follow). Layout/helpers giữ nguyên (compile-safe; CI build .tipa verify).
+- Bump `control` Version 1.0.0 → 1.0.1.
+- Lưu ý còn mở: toggle "Reaction/Like vào BÌNH LUẬN" khi bật reaction = react-comment `#100` (fail); chờ anh quyết bỏ hay giữ.
+
 ## fb_api_interact — 2026-12-31 (P2) — PAGE API wrappers + ma trận CARE theo object ✅
 - **Phân loại khả năng API theo OBJECT** (LIVE 5.21, uid 61597203621998, FB crash=0 suốt):
   - CARE: **tuỳ quyền sở hữu** — SET ĐƯỢC trên object của mình (self post / own photo / own page post,

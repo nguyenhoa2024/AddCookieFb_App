@@ -1800,7 +1800,6 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     if (on) [self.farmTypes removeObject:f]; else [self.farmTypes addObject:f];
     b.backgroundColor=on?pSlate():pAccent();
     if (!on && [f isEqualToString:@"commentfb"]) [self toast:[NSString stringWithFormat:@"⚠️ CMT (page thường 403) · nước: %@",[self cmtName:self.cmtCountry]]];
-    if (!on && [f isEqualToString:@"care_all"])  [self toast:@"⚠️ Care: REST #200 (cần GUI/doc_id) — sẽ fail"];
 }
 // vn = de tron (commentfb), con lai them suffix _all/_thailand/_us
 - (NSString *)cmtName:(NSString *)c{
@@ -1826,7 +1825,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
 }
 - (NSString *)currentFields{
     NSMutableArray *a=[NSMutableArray array];
-    static NSSet *REACT; static dispatch_once_t o; dispatch_once(&o,^{ REACT=[NSSet setWithArray:@[@"like",@"love",@"care",@"haha",@"wow",@"sad",@"angry"]]; });
+    static NSSet *REACT; static dispatch_once_t o; dispatch_once(&o,^{ REACT=[NSSet setWithArray:@[@"like",@"love",@"haha",@"wow",@"sad",@"angry"]]; });
     for (NSArray *d in self.typeDefs){
         NSString *f=d[1]; if (![self.farmTypes containsObject:f]) continue;
         if ([f isEqualToString:@"commentfb"]) f=[self cmtFieldFor:self.cmtCountry];   // CMT -> field theo quoc gia
@@ -1891,9 +1890,11 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
                                  [self b:@"Dừng" sel:@selector(doStop) color:red] ]];
 
     // Chon loai tuong tac farm: chip bam chon -> chi get + xoay cac loai duoc tich.
-    self.typeDefs=@[ @[@"CMT",@"commentfb"], @[@"Like",@"like_all"], @[@"Love",@"love_all"],
-                     @[@"Care",@"care_all"], @[@"Haha",@"haha_all"], @[@"Wow",@"wow_all"],
-                     @[@"Sad",@"sad_all"], @[@"Angry",@"angry_all"], @[@"Follow",@"follow_all"] ];
+    // Chi giu action CHAY DUOC tren LINK KHACH (bai nguoi khac). Da BO "Care" (REST #200 tren object
+    //   nguoi khac — chi set duoc tren bai CUA MINH). Emoji de nhan dien nhanh, chuyen nghiep hon.
+    self.typeDefs=@[ @[@"💬 CMT",@"commentfb"], @[@"👍 Like",@"like_all"], @[@"❤️ Love",@"love_all"],
+                     @[@"😆 Haha",@"haha_all"], @[@"😮 Wow",@"wow_all"], @[@"😢 Sad",@"sad_all"],
+                     @[@"😡 Angry",@"angry_all"], @[@"➕ Follow",@"follow_all"] ];
     self.farmTypes=[NSMutableSet setWithArray:@[@"commentfb",@"like_all"]];  // mac dinh: chi CMT (VN) + Like, con lai OFF
     self.typeBtns=[NSMutableArray array];
     NSMutableArray *typeRows=[NSMutableArray array]; NSMutableArray *cur=[NSMutableArray array];

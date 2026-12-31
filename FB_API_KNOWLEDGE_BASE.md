@@ -21,7 +21,7 @@ Chi tiết đầy đủ: FBGraphQLLog `docs/FB_API/reference/SOURCE_MAPPING.md`.
 ### `farmkit/main.m` (FarmKit app, serve 9090)
 Route `/`→token source · `/resolve`→OP-40/41 · `/pages`→OP-06 (me/accounts **bare, verified**) · `/avt`→OP-27+29 ·
 `/checkavt`→OP-05 · `/follow`→OP-36 · `/likeall`,`/followall`→OP-19/36 ×N page.
-**Backlog (không tự sửa production):** thiếu `edit_comment`; CARE short-circuit (`main.m:~2140`) nới cho object self/page.
+**FarmKit 1.0.1:** Farm = **link khách** → đã BỎ chip "Care" (REST `#200` trên bài người khác). 8 chip còn lại chạy. `edit_comment`/CARE-on-own KHÔNG phải nhu cầu farm (chỉ tool thủ công/warm).
 
 ## Quy định
 Trước khi làm task FB API: đọc KB ở FBGraphQLLog. Cập nhật API → cập nhật registry ở đó + `registry_tool.js check`.

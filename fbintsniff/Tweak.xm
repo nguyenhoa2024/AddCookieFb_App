@@ -103,18 +103,7 @@ static void maybeDump(void){
 // 3 chokepoint Foundation ko bat duoc body (FB rap trong C++/Tigon). Dump ObjC runtime
 // luc chay (bo nho da giai ma) de tim DUNG class/method FB dung serialize/gui request
 // -> tu do viet hook dung tang o ban sau. Ghi ra fb_int_classes.log.
-// case-insensitive substring (tu viet, tranh strcasestr dinh -Werror tren vai SDK).
-static int ci_contains(const char *hay, const char *needle){
-    if(!hay||!needle) return 0;
-    size_t nl=strlen(needle);
-    for(const char *h=hay; *h; h++){
-        size_t i=0;
-        while(i<nl && h[i] && tolower((unsigned char)h[i])==tolower((unsigned char)needle[i])) i++;
-        if(i==nl) return 1;
-    }
-    return 0;
-}
-// PURE C: fopen/fprintf/strstr - KHONG NSString/NSFileHandle -> tranh filehandle-nil,
+// PURE C: fopen/fprintf/objc_getClass - KHONG NSString/NSFileHandle -> tranh filehandle-nil,
 // tranh reentrancy dataUsingEncoding:, nhanh (ko alloc ObjC/class) -> ko watchdog.
 static void runtimeDump(void){
     @autoreleasepool {
@@ -124,32 +113,34 @@ static void runtimeDump(void){
         if(!path) return;
         FILE *f = fopen(path, "w");
         if(!f) return;
-        setvbuf(f, NULL, _IONBF, 0);   // UNBUFFERED: ghi thang dia ngay. FB hay bi kill
-                                        // (background/jetsam) truoc fclose -> buffer mat sach.
-        unsigned int total=0;
-        Class *all = objc_copyClassList(&total);
-        fprintf(f, "=== FBIntSniff runtime class dump ===\ntotal_classes=%u\n", total);
-        const char *ckeys[] = {"Tigon","GraphQL","Networker","FBHTTP","FBRequest","Mutation",
-                               "FBNetwork","Liger","FBGraph","RequestBody","Pando",0};
-        const char *mkeys[] = {"body","http","serial","variable","param","encode",
-                               "request","data","send","submit","start","doc",0};
-        for(unsigned int i=0;i<total;i++){
-            const char *cn = class_getName(all[i]);
-            if(!cn) continue;
-            int match=0;
-            for(int k=0; ckeys[k]; k++){ if(strstr(cn, ckeys[k])){ match=1; break; } }
-            if(!match) continue;
+        setvbuf(f, NULL, _IONBF, 0);   // UNBUFFERED: ghi thang dia ngay (FB hay bi kill background).
+        fprintf(f, "=== FBIntSniff class probe ===\n");  // marker ngay: chung minh write OK
+        // KHONG objc_copyClassList (treo khi goi tu hook thread luc FB active). Dung
+        // objc_getClass() probe tung ten (lookup hash, an toan moi thread).
+        const char *cands[] = {
+            "FBRequest","FBAPIRequest","FBGraphQLRequest","FBGraphQLQuery","FBGraphQLMutation",
+            "FBGraphQLBatchRequest","FBGraphQLNetworkRequest","FBGraphQLRequestConfig","FBRequestConfig",
+            "FBHTTPRequest","FBHTTPRequestResponse","FBNetworker","FBNetworkerRequest","FBRequester",
+            "FBTigonService","FBTigonServiceHolder","FBTigonServiceWrapper","FBTigonServiceLayer",
+            "TigonService","FBTigonRequest","FBGraphQLService","FBGraphQLServiceFactory",
+            "FBGraphQLRunner","FBGraphServiceController","FBGraphQLConsistencyRequest",
+            "FBMutationRequest","FBDataStoreMutation","FBGraphQLCancellableToken","FBTigonFlowObserver",
+            "FBGraphQLBatchMutation","FBUFIReactionMutation","FBFeedbackReactionMutation",
+            "FBCommentCreateMutation","FBSubscribeMutation","FBGraphObjectMutationRequest",
+            "FBLigerHTTPClient","FBLigerRequest","FBHTTPRequestSender","FBHTTPFlowControl",0};
+        for(int c=0; cands[c]; c++){
+            Class cls = objc_getClass(cands[c]);
+            if(!cls) continue;
             unsigned int n=0;
-            Method *m = class_copyMethodList(all[i], &n);
-            fprintf(f, "\n@ %s  (%u methods)\n", cn, n);
+            Method *m = class_copyMethodList(cls, &n);
+            fprintf(f, "\n@ %s  (%u methods)\n", cands[c], n);
             for(unsigned int j=0;j<n && m;j++){
                 const char *sel = sel_getName(method_getName(m[j]));
-                if(!sel) continue;
-                for(int mk=0; mkeys[mk]; mk++){ if(ci_contains(sel, mkeys[mk])){ fprintf(f, "   - %s\n", sel); break; } }
+                if(sel) fprintf(f, "   - %s\n", sel);
             }
             if(m) free(m);
         }
-        if(all) free(all);
+        fprintf(f, "\n=== done ===\n");
         fclose(f);
     }
 }

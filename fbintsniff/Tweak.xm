@@ -124,6 +124,8 @@ static void runtimeDump(void){
         if(!path) return;
         FILE *f = fopen(path, "w");
         if(!f) return;
+        setvbuf(f, NULL, _IONBF, 0);   // UNBUFFERED: ghi thang dia ngay. FB hay bi kill
+                                        // (background/jetsam) truoc fclose -> buffer mat sach.
         unsigned int total=0;
         Class *all = objc_copyClassList(&total);
         fprintf(f, "=== FBIntSniff runtime class dump ===\ntotal_classes=%u\n", total);

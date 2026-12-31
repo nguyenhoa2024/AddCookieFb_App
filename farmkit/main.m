@@ -1046,6 +1046,27 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     s.axis=UILayoutConstraintAxisHorizontal; s.distribution=UIStackViewDistributionFillEqually; s.spacing=6;
     return s;
 }
+- (UIStackView *)col:(NSArray *)views{   // cot doc trong 1 the
+    UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:views];
+    s.axis=UILayoutConstraintAxisVertical; s.spacing=8; return s;
+}
+- (UIView *)card:(NSString *)title body:(UIView *)body{   // the trang bo goc + tieu de muc (title rong = khong tieu de)
+    UIView *c=[UIView new]; c.backgroundColor=[UIColor whiteColor]; c.layer.cornerRadius=14;
+    c.layer.borderWidth=1.0; c.layer.borderColor=pHair().CGColor;
+    NSMutableArray *subs=[NSMutableArray array];
+    if (title.length){ UILabel *h=[UILabel new]; h.text=title; h.textColor=pMuted();
+        h.font=[UIFont systemFontOfSize:12 weight:UIFontWeightBold]; [subs addObject:h]; }
+    [subs addObject:body];
+    UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:subs];
+    s.axis=UILayoutConstraintAxisVertical; s.spacing=10; s.translatesAutoresizingMaskIntoConstraints=NO;
+    [c addSubview:s];
+    [NSLayoutConstraint activateConstraints:@[
+        [s.topAnchor constraintEqualToAnchor:c.topAnchor constant:12],
+        [s.bottomAnchor constraintEqualToAnchor:c.bottomAnchor constant:-12],
+        [s.leadingAnchor constraintEqualToAnchor:c.leadingAnchor constant:12],
+        [s.trailingAnchor constraintEqualToAnchor:c.trailingAnchor constant:-12] ]];
+    return c;
+}
 - (UITextField *)field:(NSString *)ph{
     UITextField *f=[UITextField new]; f.placeholder=ph; f.borderStyle=UITextBorderStyleRoundedRect;
     f.autocorrectionType=UITextAutocorrectionTypeNo; f.autocapitalizationType=UITextAutocapitalizationTypeNone;
@@ -1084,18 +1105,9 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     UIStackView *head=[[UIStackView alloc] initWithArrangedSubviews:@[logo,title,[UIView new],bset,binfo]];
     head.axis=UILayoutConstraintAxisHorizontal; head.alignment=UIStackViewAlignmentCenter; head.spacing=8;
 
-    // ----- the status card -----
+    // ----- nhan trang thai (bo trong the TAI KHOAN ben duoi) -----
     self.status=[UILabel new]; self.status.numberOfLines=0;
     self.status.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
-    UIView *card=[UIView new]; card.backgroundColor=[UIColor whiteColor]; card.layer.cornerRadius=14;
-    card.layer.borderWidth=1.0; card.layer.borderColor=pHair().CGColor;
-    self.status.translatesAutoresizingMaskIntoConstraints=NO; [card addSubview:self.status];
-    [NSLayoutConstraint activateConstraints:@[
-        [self.status.topAnchor constraintEqualToAnchor:card.topAnchor constant:9],
-        [self.status.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-9],
-        [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
-        [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12],
-    ]];
 
     self.objField=[self field:@"LINK / Object / UID  (dán link copy từ phone vào đây)"];
     self.textField=[self field:@"Nội dung: comment / bài đăng / caption AVT"];
@@ -1116,8 +1128,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         [self reactBtn:@"😡" label:@"ANGRY" sel:@selector(rAngry)],
     ]];
 
-    // ----- Chức năng -----
-    UILabel *ahead=[self hdr:@"Chức năng"];
+    // ----- Chức năng (bọc trong thẻ CHỨC NĂNG) -----
     UIStackView *acts1=[self row:@[
         [self btn:@"Comment" sel:@selector(doComment) color:green],
         [self btn:@"Like"    sel:@selector(doLike)    color:green],
@@ -1155,7 +1166,12 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     // Tất cả nội dung nằm trong 1 stack dọc, bọc UIScrollView => màn nhỏ (SE/6S) cuộn được,
     // thanh Token/Cookie luôn hiện (không bị Auto Layout ép khuất khi tràn màn).
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[
-        head, card, tokRow, self.objField, self.textField, rhead, reacts, ahead, acts1, acts2, acts3, acts4, logbar, self.out ]];
+        head,
+        [self card:@"TÀI KHOẢN" body:[self col:@[self.status, tokRow]]],
+        [self card:@"MỤC TIÊU / NỘI DUNG" body:[self col:@[self.objField, self.textField]]],
+        [self card:@"" body:[self col:@[rhead, reacts]]],
+        [self card:@"CHỨC NĂNG" body:[self col:@[acts1, acts2, acts3, acts4]]],
+        logbar, self.out ]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=10;
     v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
@@ -1488,6 +1504,25 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     x.autocorrectionType=UITextAutocorrectionTypeNo; x.autocapitalizationType=UITextAutocapitalizationTypeNone;
     x.font=[UIFont systemFontOfSize:15]; x.delegate=self; x.backgroundColor=[UIColor colorWithWhite:0.95 alpha:1];
     x.clearButtonMode=UITextFieldViewModeWhileEditing; [x.heightAnchor constraintEqualToConstant:40].active=YES; return x; }
+- (UIStackView *)col:(NSArray *)v{ UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:v];
+    s.axis=UILayoutConstraintAxisVertical; s.spacing=8; return s; }
+- (UIView *)card:(NSString *)title body:(UIView *)body{   // the trang bo goc + tieu de muc (title rong = khong tieu de)
+    UIView *c=[UIView new]; c.backgroundColor=[UIColor whiteColor]; c.layer.cornerRadius=14;
+    c.layer.borderWidth=1.0; c.layer.borderColor=pHair().CGColor;
+    NSMutableArray *subs=[NSMutableArray array];
+    if (title.length){ UILabel *h=[UILabel new]; h.text=title; h.textColor=pMuted();
+        h.font=[UIFont systemFontOfSize:12 weight:UIFontWeightBold]; [subs addObject:h]; }
+    [subs addObject:body];
+    UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:subs];
+    s.axis=UILayoutConstraintAxisVertical; s.spacing=10; s.translatesAutoresizingMaskIntoConstraints=NO;
+    [c addSubview:s];
+    [NSLayoutConstraint activateConstraints:@[
+        [s.topAnchor constraintEqualToAnchor:c.topAnchor constant:12],
+        [s.bottomAnchor constraintEqualToAnchor:c.bottomAnchor constant:-12],
+        [s.leadingAnchor constraintEqualToAnchor:c.leadingAnchor constant:12],
+        [s.trailingAnchor constraintEqualToAnchor:c.trailingAnchor constant:-12] ]];
+    return c;
+}
 - (BOOL)textFieldShouldReturn:(UITextField *)tf{ [tf resignFirstResponder]; return YES; }
 
 - (void)viewDidLoad{
@@ -1513,14 +1548,6 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
 
     self.status=[UILabel new]; self.status.numberOfLines=0;
     self.status.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
-    UIView *card=[UIView new]; card.backgroundColor=[UIColor whiteColor]; card.layer.cornerRadius=14;
-    card.layer.borderWidth=1.0; card.layer.borderColor=pHair().CGColor;
-    self.status.translatesAutoresizingMaskIntoConstraints=NO; [card addSubview:self.status];
-    [NSLayoutConstraint activateConstraints:@[
-        [self.status.topAnchor constraintEqualToAnchor:card.topAnchor constant:9],
-        [self.status.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-9],
-        [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
-        [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12] ]];
 
     self.objF=[self f:@"LINK / Object bài  (Comment / Like · Up AVT = URL ảnh)"];
     self.msgF=[self f:@"Nội dung: bài đăng / comment / caption AVT"];
@@ -1547,7 +1574,12 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:150].active=YES;
 
     // Bọc UIScrollView => màn nhỏ (SE/6S) cuộn được, thanh trạng thái Page luôn hiện.
-    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[head,card,self.objF,self.msgF,r1,r2,r3,rAll,r5,r4,self.out]];
+    UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[
+        head,
+        [self card:@"CHỌN PAGE" body:[self col:@[self.status, r1, r2]]],
+        [self card:@"MỤC TIÊU / NỘI DUNG" body:[self col:@[self.objF, self.msgF]]],
+        [self card:@"TƯƠNG TÁC" body:[self col:@[r3, r5, rAll, r4]]],
+        self.out]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=10;
     v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;

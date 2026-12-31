@@ -1,3 +1,15 @@
+## FarmKit 1.0.3 — 2026-12-31 — TẤT CẢ màn: 1 design system thẻ đồng bộ, gọn chuẩn ✅
+- **Áp card design system cho CẢ 3 màn** (`main.m`): trước chỉ Farm Job có thẻ, giờ màn chính (`VC`) và
+  **Quản lý Page** (`PageVC`) cũng gom thành thẻ trắng bo góc + viền `pHair` + tiêu đề mục `pMuted` in đậm.
+  Thêm helper dùng chung `card:body:` + `col:` cho mỗi VC (title rỗng = thẻ không tiêu đề).
+- **Màn chính (VC):** gom thành thẻ **TÀI KHOẢN** (trạng thái + Copy cookie/token + Làm mới) · **MỤC TIÊU /
+  NỘI DUNG** (2 ô nhập) · **CẢM XÚC** (6 reaction + chọn nhanh) · **CHỨC NĂNG** (Comment/Like/Follow/Share/
+  Join/AVT/Page/API…). Bỏ header rời "Chức năng" (tiêu đề thẻ thay thế), bỏ status-card thủ công.
+- **Quản lý Page (PageVC):** gom thành thẻ **CHỌN PAGE** (trạng thái + Tải ds/Chọn + Copy token/Info) ·
+  **MỤC TIÊU / NỘI DUNG** · **TƯƠNG TÁC** (Đăng/Comment/Like/Follow/Share/Xoay vòng/AVT/GET custom).
+- Màn **Từ khoá casino** giữ nguyên (đã là list InsetGrouped chuẩn iOS). Chỉ sửa layout, **0 đổi logic/selector**;
+  dùng lại helper + palette → compile-safe. Bump `control` 1.0.2 → 1.0.3.
+
 ## FarmKit 1.0.2 — 2026-12-31 — Farm Job: tối ưu UI/UX (gom thẻ + CTA nổi bật) ✅
 - **Giao diện phẳng → gom thành THẺ có tiêu đề** (`main.m` FarmVC `viewDidLoad` + helper mới `card:body:`):
   **KẾT NỐI** (token) · **MỤC TIÊU** (UID + Chọn Page/Acc + Xoay + ⚙️ Cấu hình UID) · **LOẠI TƯƠNG TÁC**

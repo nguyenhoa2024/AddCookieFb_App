@@ -1,3 +1,16 @@
+## FBIntSniff 1.0.9 — 2026-12-31 (research) — HOT-PATH THẬT = FBNetworkerRequest ✅
+- Xác nhận trên máy 5.21: `FBGraphQLRequest.setFriendlyName:` (legacy) KHÔNG fire;
+  **`FBNetworkerRequest` MỚI là hot-path** (setName: đã fire). Nhưng setName: fire QUÁ
+  SỚM (callPath/loggingProperties chưa set → entry rỗng).
+- → Hook điểm ĐÚNG `-[FBNetworkerRequest httpRequestDidStart:]` (fire lúc request ráp
+  xong, sắp gửi): dump `callPath` + `loggingProperties` (chứa **request_friendly_name**)
+  + `purpose` + `logName` + class của `bodyProvider` (ranh giới C++, KHÔNG invoke tránh
+  crash) → `fb_net_start.log`. Bắt MỌI request đi ra kể cả feed-load passive → chứng minh
+  pipeline KHÔNG cần tap.
+- Foreground FB qua XXTouch `app.run` (app launch, KHÔNG phải touch-gesture nội dung):
+  giải quyết việc FB bị suspend khi `uiopen` headless qua SSH → Foundation hook mới fire,
+  classes.log/net log mới ghi được.
+
 ## FBIntSniff 1.0.6 — 2026-12-31 (research) — CAPTURE tầng GraphQL ✅
 - Class probe (objc_getClass, bỏ objc_copyClassList vì treo khi gọi từ hook thread;
   unbuffered I/O vì FB bị kill background trước fclose) tìm ra 3 class thật:

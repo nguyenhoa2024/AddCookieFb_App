@@ -169,11 +169,46 @@ static void logGQL(NSString *fn, NSString *qname, NSString *params){
 }
 %end
 
-// FBNetworkerRequest = tang HTTP hot-path (113 method), co name/callPath. Hook setName:
-// de xem networker co fire ko + ten request thuc te (friendly name o day?).
+// FBNetworkerRequest = tang HTTP hot-path THAT (113 method; setName: da fire -> xac nhan).
+// setName: fire QUA SOM (callPath/loggingProperties chua set -> entry rong). Diem bat DUNG
+// la httpRequestDidStart: (fire luc request rap xong, sap gui): luc nay callPath +
+// loggingProperties (chua request_friendly_name) + purpose + bodyProvider da day du.
+// Bat MOI request di ra (feed-load passive cung fire -> chung minh pipeline KHONG can tap).
 @interface FBNetworkerRequest : NSObject
 - (id)callPath;
+- (id)name;
+- (id)logName;
+- (id)purpose;
+- (id)loggingProperties;
+- (id)analyticsTags;
+- (id)bodyProvider;
+- (id)networkRequest;
+- (id)request;
 @end
+
+static NSString *gNetPath;
+static int gNetN = 0;
+static void logNet(FBNetworkerRequest *r){   // moi request di ra (capped) -> fb_net_start.log
+    if(gNetN >= 800) return;
+    @try{
+        const char *path=[gNetPath fileSystemRepresentation];
+        if(!path) return;
+        NSString *cp   = [[r callPath] description];
+        NSString *nm   = [[r name] description];
+        NSString *ln   = [[r logName] description];
+        NSString *pp   = [[r purpose] description];
+        NSString *lp   = [[r loggingProperties] description];   // chua request_friendly_name
+        const char *bp = [r bodyProvider] ? object_getClassName([r bodyProvider]) : "nil";
+        FILE *f=fopen(path,"a"); if(!f) return;
+        setvbuf(f,NULL,_IONBF,0);
+        fprintf(f,"\n----- %ld -----\n path=%s\n name=%s  log=%s  purpose=%s\n bodyProvider=%s\n logProps=%s\n",
+            (long)time(NULL), cp?[cp UTF8String]:"", nm?[nm UTF8String]:"", ln?[ln UTF8String]:"",
+            pp?[pp UTF8String]:"", bp, lp?[lp UTF8String]:"");
+        fclose(f);
+        gNetN++;
+    }@catch(__unused NSException *e){}
+}
+
 %hook FBNetworkerRequest
 - (void)setName:(id)nm {
     %orig;
@@ -182,6 +217,10 @@ static void logGQL(NSString *fn, NSString *qname, NSString *params){
         NSString *cp=[[self callPath] description];
         logAll(nms, cp ?: @"(networker)");
     }@catch(__unused NSException *e){}
+}
+- (void)httpRequestDidStart:(id)req {
+    @try{ logNet(self); }@catch(__unused NSException *e){}
+    %orig;
 }
 %end
 
@@ -261,6 +300,7 @@ static void runtimeDump(void){
         gGqlPath = [docs stringByAppendingPathComponent:@"fb_gql_capture.log"];
         gGqlAllPath = [docs stringByAppendingPathComponent:@"fb_gql_all.log"];
         gListPath = [docs stringByAppendingPathComponent:@"fb_int_classlist.log"];
+        gNetPath = [docs stringByAppendingPathComponent:@"fb_net_start.log"];
         NSString *mark = [NSString stringWithFormat:@"\n##### FBIntSniff loaded %@ pid=%d #####\n",
                           [NSDate date], getpid()];
         NSData *ed = [mark dataUsingEncoding:NSUTF8StringEncoding];

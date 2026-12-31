@@ -1767,6 +1767,21 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     x.clearButtonMode=UITextFieldViewModeWhileEditing; [x.heightAnchor constraintEqualToConstant:40].active=YES; return x; }
 - (UIStackView *)row:(NSArray *)a{ UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:a];
     s.axis=UILayoutConstraintAxisHorizontal; s.distribution=UIStackViewDistributionFillEqually; s.spacing=6; return s; }
+- (UIView *)card:(NSString *)title body:(UIView *)body{   // the trang bo goc + tieu de muc -> gom nhom giao dien
+    UIView *c=[UIView new]; c.backgroundColor=[UIColor whiteColor]; c.layer.cornerRadius=14;
+    c.layer.borderWidth=1.0; c.layer.borderColor=pHair().CGColor;
+    UILabel *h=[UILabel new]; h.text=title; h.textColor=pMuted();
+    h.font=[UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+    UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:@[h,body]];
+    s.axis=UILayoutConstraintAxisVertical; s.spacing=10; s.translatesAutoresizingMaskIntoConstraints=NO;
+    [c addSubview:s];
+    [NSLayoutConstraint activateConstraints:@[
+        [s.topAnchor constraintEqualToAnchor:c.topAnchor constant:12],
+        [s.bottomAnchor constraintEqualToAnchor:c.bottomAnchor constant:-12],
+        [s.leadingAnchor constraintEqualToAnchor:c.leadingAnchor constant:12],
+        [s.trailingAnchor constraintEqualToAnchor:c.trailingAnchor constant:-12] ]];
+    return c;
+}
 - (BOOL)textFieldShouldReturn:(UITextField *)tf{ [tf resignFirstResponder]; return YES; }
 - (NSString *)trim:(NSString *)s{ return [(s?:@"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]; }
 - (void)dismissKb{ [self.view endEditing:YES]; }
@@ -1885,9 +1900,21 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
 
     self.rotBtn=[self b:@"Xoay: TẮT" sel:@selector(toggleRotate) color:gray];
     UIStackView *r0=[self row:@[ [self b:@"Chọn Page/Acc" sel:@selector(doPickPage) color:purple], self.rotBtn ]];
-    UIStackView *r1=[self row:@[ [self b:@"Cấu hình UID" sel:@selector(doConfig) color:green],
-                                 [self b:@"Chạy Job" sel:@selector(doRun) color:fbblue],
-                                 [self b:@"Dừng" sel:@selector(doStop) color:red] ]];
+    UIButton *cfgBtn=[self b:@"⚙️ Cấu hình UID  (lần đầu / qua 24h)" sel:@selector(doConfig) color:green];
+    // CTA chinh + Dung: nut lon noi bat, mau xanh/do tach biet
+    UIButton *runBtn=[UIButton buttonWithType:UIButtonTypeSystem]; [runBtn setTitle:@"▶  Chạy Job" forState:0];
+    [runBtn setTitleColor:[UIColor whiteColor] forState:0]; runBtn.backgroundColor=fbblue;
+    runBtn.titleLabel.font=[UIFont systemFontOfSize:17 weight:UIFontWeightBold]; runBtn.layer.cornerRadius=14;
+    [runBtn addTarget:self action:@selector(doRun) forControlEvents:UIControlEventTouchUpInside];
+    [runBtn.heightAnchor constraintEqualToConstant:52].active=YES;
+    UIButton *stopBtn=[UIButton buttonWithType:UIButtonTypeSystem]; [stopBtn setTitle:@"■ Dừng" forState:0];
+    [stopBtn setTitleColor:[UIColor whiteColor] forState:0]; stopBtn.backgroundColor=red;
+    stopBtn.titleLabel.font=[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold]; stopBtn.layer.cornerRadius=14;
+    [stopBtn addTarget:self action:@selector(doStop) forControlEvents:UIControlEventTouchUpInside];
+    [stopBtn.heightAnchor constraintEqualToConstant:52].active=YES;
+    [stopBtn.widthAnchor constraintEqualToConstant:118].active=YES;
+    UIStackView *actRow=[[UIStackView alloc] initWithArrangedSubviews:@[runBtn,stopBtn]];
+    actRow.axis=UILayoutConstraintAxisHorizontal; actRow.spacing=8; actRow.alignment=UIStackViewAlignmentFill;
 
     // Chon loai tuong tac farm: chip bam chon -> chi get + xoay cac loai duoc tich.
     // Chi giu action CHAY DUOC tren LINK KHACH (bai nguoi khac). Da BO "Care" (REST #200 tren object
@@ -1933,11 +1960,20 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     self.out.layer.cornerRadius=14; self.out.textContainerInset=UIEdgeInsetsMake(10,8,10,8);
     [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:230].active=YES;
 
-    NSMutableArray *vItems=[@[head,card,self.tokF,self.uidF,drow,tHead] mutableCopy];
-    [vItems addObjectsFromArray:typeRows];
-    [vItems addObject:self.reactCmtBtn];
-    [vItems addObject:casinoBtn];
-    [vItems addObjectsFromArray:@[r0,r1,self.out]];
+    // Gom tung khoi vao the co tieu de -> giao dien phang -> gon, de doc, chuyen nghiep.
+    UIStackView *tgtBody=[[UIStackView alloc] initWithArrangedSubviews:@[self.uidF,r0,cfgBtn]];
+    tgtBody.axis=UILayoutConstraintAxisVertical; tgtBody.spacing=8;
+    NSMutableArray *actItems=[@[tHead] mutableCopy];
+    [actItems addObjectsFromArray:typeRows];
+    [actItems addObject:self.reactCmtBtn]; [actItems addObject:casinoBtn];
+    UIStackView *actBody=[[UIStackView alloc] initWithArrangedSubviews:actItems];
+    actBody.axis=UILayoutConstraintAxisVertical; actBody.spacing=8;
+    NSArray *vItems=@[ head, card,
+        [self card:@"KẾT NỐI" body:self.tokF],
+        [self card:@"MỤC TIÊU" body:tgtBody],
+        [self card:@"LOẠI TƯƠNG TÁC" body:actBody],
+        [self card:@"TẦN SUẤT  (số lần · delay)" body:drow],
+        actRow, self.out ];
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:vItems];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=10; v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;

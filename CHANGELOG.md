@@ -1,3 +1,13 @@
+## FarmKit 1.0.2 — 2026-12-31 — Farm Job: tối ưu UI/UX (gom thẻ + CTA nổi bật) ✅
+- **Giao diện phẳng → gom thành THẺ có tiêu đề** (`main.m` FarmVC `viewDidLoad` + helper mới `card:body:`):
+  **KẾT NỐI** (token) · **MỤC TIÊU** (UID + Chọn Page/Acc + Xoay + ⚙️ Cấu hình UID) · **LOẠI TƯƠNG TÁC**
+  (chip + CMT nước + reaction-vào-đâu + từ khoá casino) · **TẦN SUẤT** (số lần · delay). Thẻ trắng bo góc,
+  viền `pHair`, tiêu đề mục `pMuted` in đậm → dễ đọc, chuyên nghiệp hơn.
+- **CTA chính nổi bật:** nút **▶ Chạy Job** to (cao 52, chữ 17 bold, `pAccent`) + **■ Dừng** (`pRed`, rộng cố định
+  118) tách thành hàng hành động riêng dưới cùng, không còn lẫn với "Cấu hình UID".
+- Chỉ sửa layout, **0 thay đổi logic/selector**; dùng lại helper `f:`/`b:sel:color:`/`row:` + palette → compile-safe (CI build .tipa verify).
+- Bump `control` Version 1.0.1 → 1.0.2.
+
 ## FarmKit 1.0.1 — 2026-12-31 — Farm Job: bỏ nút KHÔNG chạy trên link khách + polish UI ✅
 - **Bỏ nút "Care" khỏi Farm Job** (`main.m` typeDefs): farm chỉ nhắm **link khách** (bài người khác),
   mà CARE qua REST trên object người khác = `#200` → nút vô dụng, gây job fail. (CARE chỉ set được trên

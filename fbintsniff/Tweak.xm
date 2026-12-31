@@ -81,10 +81,53 @@ static void capData(NSString *src, NSData *d){
 }
 %end
 
+// ---------- RUNTIME DISCOVERY (read-only) ----------
+// 3 chokepoint Foundation ko bat duoc body (FB rap trong C++/Tigon). Dump ObjC runtime
+// luc chay (bo nho da giai ma) de tim DUNG class/method FB dung serialize/gui request
+// -> tu do viet hook dung tang o ban sau. Ghi ra fb_int_classes.log.
+static void dumpClass(Class c, NSFileHandle *fh){
+    unsigned int n=0;
+    Method *m = class_copyMethodList(c, &n);
+    NSMutableString *s = [NSMutableString stringWithFormat:@"\n@ %s  (%u methods)\n", class_getName(c), n];
+    for(unsigned int i=0;i<n;i++){
+        NSString *ss = [NSString stringWithUTF8String:sel_getName(method_getName(m[i]))];
+        NSString *low = ss.lowercaseString;
+        if([low containsString:@"body"]||[low containsString:@"http"]||[low containsString:@"serial"]||
+           [low containsString:@"variable"]||[low containsString:@"param"]||[low containsString:@"encode"]||
+           [low containsString:@"request"]||[low containsString:@"data"]||[low containsString:@"send"]||
+           [low containsString:@"submit"]||[low containsString:@"start"]||[low containsString:@"doc"])
+            [s appendFormat:@"   - %@\n", ss];
+    }
+    if(m) free(m);
+    @try{ [fh writeData:[s dataUsingEncoding:NSUTF8StringEncoding]]; }@catch(__unused NSException *e){}
+}
+static void runtimeDump(void){
+    @autoreleasepool {
+        NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+        NSString *p = [docs stringByAppendingPathComponent:@"fb_int_classes.log"];
+        [@"=== FBIntSniff runtime class dump ===\n" writeToFile:p atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:p];
+        if(!fh) return;
+        [fh seekToEndOfFile];
+        unsigned int total=0;
+        Class *all = objc_copyClassList(&total);
+        NSArray *keys = @[@"Tigon",@"GraphQL",@"Networker",@"FBHTTP",@"FBRequest",@"Mutation",
+                          @"FBNetwork",@"Liger",@"FBGraph",@"RequestBody",@"MutationRequest",@"Pando"];
+        for(unsigned int i=0;i<total;i++){
+            NSString *n = [NSString stringWithUTF8String:class_getName(all[i])];
+            for(NSString *k in keys){ if([n rangeOfString:k].location!=NSNotFound){ dumpClass(all[i], fh); break; } }
+        }
+        if(all) free(all);
+        [fh closeFile];
+    }
+}
+
 %ctor {
     @autoreleasepool {
         NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
         gPath = [docs stringByAppendingPathComponent:@"fb_int_capture.log"];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(7*NSEC_PER_SEC)),
+                       dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ runtimeDump(); });
         NSString *mark = [NSString stringWithFormat:@"\n##### FBIntSniff loaded %@ pid=%d #####\n",
                           [NSDate date], getpid()];
         NSData *ed = [mark dataUsingEncoding:NSUTF8StringEncoding];

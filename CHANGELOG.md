@@ -1,3 +1,14 @@
+## FBIntSniff 1.0.2 — 2026-12-31 (research) — runtime class dump
+- Test thực tế 5.21: 3 chokepoint Foundation (percent-encode/setHTTPBody/str→data)
+  bắt **0 block** trong khi regsniff bắt 77 block cùng lúc → body tương tác FB ráp
+  hoàn toàn trong C++/Tigon, KHÔNG lộ qua NSString/NSData public. Probe đã loại trừ
+  xong tầng Foundation dễ.
+- Thêm `runtimeDump()` (read-only, dispatch sau 7s): liệt kê class ObjC khớp
+  Tigon/GraphQL/Networker/FBHTTP/FBRequest/Mutation/Liger/Pando + method chứa
+  body/http/serial/variable/param/encode/request/data/send/submit/start/doc →
+  ghi `fb_int_classes.log`. Mục đích: tìm ĐÚNG method FB serialize request để hook
+  đúng tầng ở bản sau.
+
 ## FBIntSniff 1.0.x — 2026-12-31 (research, tweak RIÊNG, ko phải app)
 - Tweak MỚI tách riêng (ko đụng FBFarmKit/FBRegSniff). Lý do: sniff 5.21 chứng minh
   hook NSJSONSerialization KHÔNG bắt được body mutation tương tác (FB serialize qua

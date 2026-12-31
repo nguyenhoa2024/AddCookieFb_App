@@ -114,6 +114,20 @@ static void maybeDump(void){
 @end
 
 static NSString *gGqlPath;
+static NSString *gGqlAllPath;
+static int gAllN = 0;
+static void logAll(NSString *fn, NSString *qname){   // moi friendlyName (capped) de xac nhan hook fire + catalog
+    if(gAllN >= 400) return;
+    @try{
+        const char *path=[gGqlAllPath fileSystemRepresentation];
+        if(!path) return;
+        FILE *f=fopen(path,"a"); if(!f) return;
+        setvbuf(f,NULL,_IONBF,0);
+        fprintf(f,"%s | %s\n", fn?[fn UTF8String]:"", qname?[qname UTF8String]:"");
+        fclose(f);
+        gAllN++;
+    }@catch(__unused NSException *e){}
+}
 static BOOL isInteraction(NSString *low){
     if(!low.length) return NO;
     static NSArray *kw;
@@ -142,6 +156,7 @@ static void logGQL(NSString *fn, NSString *qname, NSString *params){
         NSString *fns = [fn description];
         id q = [self query];
         NSString *qname = q ? [[q queryName] description] : nil;
+        logAll(fns, qname);
         if(isInteraction([fns lowercaseString]) || isInteraction([qname lowercaseString])){
             id params = q ? [q parameters] : nil;
             logGQL(fns, qname, [params description]);
@@ -201,6 +216,7 @@ static void runtimeDump(void){
         NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
         gPath = [docs stringByAppendingPathComponent:@"fb_int_capture.log"];
         gGqlPath = [docs stringByAppendingPathComponent:@"fb_gql_capture.log"];
+        gGqlAllPath = [docs stringByAppendingPathComponent:@"fb_gql_all.log"];
         NSString *mark = [NSString stringWithFormat:@"\n##### FBIntSniff loaded %@ pid=%d #####\n",
                           [NSDate date], getpid()];
         NSData *ed = [mark dataUsingEncoding:NSUTF8StringEncoding];

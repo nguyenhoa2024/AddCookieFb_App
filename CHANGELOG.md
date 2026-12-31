@@ -1,3 +1,19 @@
+## fb_api_interact — 2026-12-31 (P2) — PAGE API wrappers + ma trận CARE theo object ✅
+- **Phân loại khả năng API theo OBJECT** (LIVE 5.21, uid 61597203621998, FB crash=0 suốt):
+  - CARE: **tuỳ quyền sở hữu** — SET ĐƯỢC trên object của mình (self post / own photo / own page post,
+    viewer=CARE) nhưng `#200` trên object người khác (03/12). KHÔNG đánh đồng own-post với mọi post.
+  - Comment reaction (mọi object) = `#100` UNSUPPORTED; THANKFUL/PRIDE/FIRE/HUNDRED = `#200`.
+- **Page API (page token) — thêm wrapper cho chức năng ĐƯỢC HỖ TRỢ:** `M.page_get` (đọc info),
+  `M.page_update` (cập nhật about/phone/website), `M.page_post` (đăng bài), `M.page_comment` (comment
+  như Page), `M.page_del` (xoá), expose `M.call_tok`. Tất cả RETEST LIVE qua wrapper = PASS (đọc/sửa+verify
+  /đăng/comment/xoá), tự dọn.
+- **Giới hạn Page (verified):** đọc roles + unreact-trên-bài-Page = `#10` PERMISSION_REQUIRED; tạo Page
+  `POST /me/accounts` = `#100` UNSUPPORTED (Meta chặn, chỉ test-user); bìa Page = UNSUPPORTED.
+- **Verify kỹ, không sửa mù:** agent cảnh báo FarmKit `me/accounts` thiếu `/v19.0` → test LIVE bare
+  `me/accounts` = OK count=2 (KHÔNG #12) → báo động giả, KHÔNG sửa FarmKit. #12 chỉ áp field nested (fan_count).
+- Sửa comment stale `46980`→`9090` (lua:86). Reconcile `REACTION_API_FINDINGS.md` (CARE tuỳ object).
+  `FB_API_CAPABILITIES.md` thêm mục Page management + ma trận tương tác theo object.
+
 ## fb_api_interact — 2026-12-31 — FULL API LIVE TEST + fix từ phát hiện thực tế ✅
 - **Test LIVE trên 5.21** (uid 61597203621998, token FarmKit 9090, FB CRASH=0 suốt): verify before/after
   trên content của chính acc (post privacy=SELF → thao tác → xoá). Toàn bộ chạy ON-device, token ko rời máy.

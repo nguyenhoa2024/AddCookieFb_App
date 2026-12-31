@@ -83,7 +83,7 @@ function M.get_token(force)
   return _token
 end
 
--- Token da co san (vd tu acc line / buoc login) -> set vao, khoi GET lai 46980.
+-- Token da co san (vd tu acc line / buoc login) -> set vao, khoi GET lai 9090.
 -- get_token/_call se dung token nay (chi refresh khi loi 190).
 function M.set_token(t)
   if type(t) == "string" and #t > 20 then _token = t; return true end
@@ -334,6 +334,40 @@ function M.page_remove_admin(page_id, uid)
   local tok = _page_tok(page_id); if not tok then return { raw = "no_page_token" } end
   return (_call_tok(tok, "DELETE", "/v19.0/" .. page_id .. "/roles", { user = tostring(uid) }))
 end
+
+-- ===== PAGE QUAN LY (page token) — LIVE 2026-12-31 tren page minh quan tri =====
+-- Doc/cap nhat/dang/comment/xoa bang PAGE token (tu _page_tok). Dung /v19.0 cho nested field.
+M.call_tok = _call_tok                       -- expose page-token caller (vd goi edge tuy y bang page tok)
+-- Doc info page: REQUEST_SUPPORTED (name/category/fan_count/about...). fields vi du "id,name,about,category,fan_count,link".
+function M.page_get(page_id, fields)
+  local tok = _page_tok(page_id); if not tok then return { raw = "no_page_token" } end
+  return (_call_tok(tok, "GET", "/v19.0/" .. page_id, fields and { fields = fields } or nil))
+end
+-- Cap nhat info page: REQUEST_SUPPORTED (vd {about=}, {phone=}, {website=}, {description=}). Verify doc lai.
+function M.page_update(page_id, params)
+  local tok = _page_tok(page_id); if not tok then return { raw = "no_page_token" } end
+  return (_call_tok(tok, "POST", "/" .. page_id, params or {}))
+end
+-- Dang bai len page (page token): REQUEST_SUPPORTED. extra vd {link=, published=}.
+function M.page_post(page_id, msg, extra)
+  local tok = _page_tok(page_id); if not tok then return { raw = "no_page_token" } end
+  local p = { message = msg, format = "json" }
+  if type(extra) == "table" then for k, v in pairs(extra) do p[k] = v end end
+  return (_call_tok(tok, "POST", "/" .. page_id .. "/feed", p))
+end
+-- Comment NHU PAGE len 1 object (page token): REQUEST_SUPPORTED.
+function M.page_comment(page_id, obj, msg)
+  local tok = _page_tok(page_id); if not tok then return { raw = "no_page_token" } end
+  return (_call_tok(tok, "POST", "/" .. obj .. "/comments", { message = msg, format = "json" }))
+end
+-- Xoa object (bai/comment) NHU PAGE (page token): REQUEST_SUPPORTED.
+function M.page_del(page_id, obj)
+  local tok = _page_tok(page_id); if not tok then return { raw = "no_page_token" } end
+  return (_call_tok(tok, "DELETE", "/" .. obj, nil))
+end
+-- LUU Y (LIVE 2026-12-31): page_roles/assigned_users + unreact tren bai PAGE (DELETE /{ppid}/likes) tra
+--   (#10) Permission Denied voi page token/user token thuong => PERMISSION_REQUIRED (can quyen/GUI).
+--   Tao Page (POST /me/accounts) => (#100) "valid test users only" => UNSUPPORTED (Meta chan). Bia page: GUI.
 
 -- ===== REACT COMMENT =====
 -- LUU Y (LIVE 2026-12-31): reaction tren COMMENT qua REST POST /{cid}/reactions tra "(#100) does not

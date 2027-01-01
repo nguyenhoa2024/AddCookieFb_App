@@ -1184,6 +1184,8 @@ static void startKeepAlive(void){
 @property(copy)   NSString *curFarmPage;                         // ten page dang farm (hien khi xoay page)
 @property(strong) UIButton *srvBtn;                              // toggle server: TDTT / NVC / Ca hai
 @property(assign) NSInteger farmServer;                           // 0=TDTT only, 1=NVC only, 2=Ca hai (xen ke)
+@property(strong) UILabel *statLbl;                              // thanh thong ke OK/Fail realtime
+@property(assign) NSInteger farmOK, farmFail;                    // dem thanh cong / that bai
 @end
 // Man quan ly tu khoa casino: table chuan (moi tu 1 dong) + o Them + vuot-xoa + tu luu.
 @interface CasinoKWVC : UIViewController <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
@@ -2209,6 +2211,10 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     UIStackView *tHead=[[UIStackView alloc] initWithArrangedSubviews:@[tHdr,[UIView new],self.cmtBtn]];
     tHead.axis=UILayoutConstraintAxisHorizontal; tHead.alignment=UIStackViewAlignmentCenter; tHead.spacing=6;
 
+    self.statLbl=[UILabel new]; self.statLbl.numberOfLines=1; self.statLbl.textAlignment=NSTextAlignmentCenter;
+    self.statLbl.backgroundColor=[UIColor colorWithWhite:0.12 alpha:1]; self.statLbl.layer.cornerRadius=10; self.statLbl.clipsToBounds=YES;
+    [self.statLbl.heightAnchor constraintEqualToConstant:34].active=YES; self.statLbl.hidden=YES;
+
     self.out=[UITextView new]; self.out.editable=NO; self.out.selectable=YES;
     self.out.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
     self.out.backgroundColor=[UIColor colorWithWhite:0.08 alpha:1]; self.out.textColor=[UIColor colorWithWhite:0.92 alpha:1];
@@ -2230,7 +2236,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         [self card:@"MỤC TIÊU" body:tgtBody tint:pOrange()],
         [self card:@"LOẠI TƯƠNG TÁC" body:actBody tint:[UIColor colorWithRed:0.20 green:0.56 blue:0.24 alpha:1]],
         [self card:@"TẦN SUẤT  (số lần · delay)" body:drow tint:pSlate()],
-        actRow, self.out ];
+        actRow, self.statLbl, self.out ];
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:vItems];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=10; v.translatesAutoresizingMaskIntoConstraints=NO;
     UIScrollView *sc=[UIScrollView new]; sc.translatesAutoresizingMaskIntoConstraints=NO;
@@ -2291,6 +2297,20 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     if (gFarmRunning){ NSRange fr=[plain rangeOfString:@"▶️ ĐANG FARM"];
         if (fr.location!=NSNotFound) [as addAttribute:NSForegroundColorAttributeName value:[self srvColor] range:fr]; }
     self.status.attributedText=as;
+}
+- (void)updateStatLbl{
+    NSInteger ok=self.farmOK, fail=self.farmFail, total=ok+fail;
+    if (total==0){ self.statLbl.hidden=YES; return; }
+    self.statLbl.hidden=NO;
+    NSString *txt=[NSString stringWithFormat:@"  ✓ %ld thành công   ✗ %ld lỗi   Tổng: %ld  ",(long)ok,(long)fail,(long)total];
+    NSMutableAttributedString *as=[[NSMutableAttributedString alloc] initWithString:txt
+        attributes:@{NSFontAttributeName:[UIFont monospacedSystemFontOfSize:12.5 weight:UIFontWeightBold],
+                     NSForegroundColorAttributeName:[UIColor colorWithWhite:0.55 alpha:1]}];
+    NSRange okR=[txt rangeOfString:[NSString stringWithFormat:@"✓ %ld thành công",(long)ok]];
+    if (okR.location!=NSNotFound) [as addAttribute:NSForegroundColorAttributeName value:[UIColor colorWithRed:0.20 green:0.78 blue:0.35 alpha:1] range:okR];
+    NSRange failR=[txt rangeOfString:[NSString stringWithFormat:@"✗ %ld lỗi",(long)fail]];
+    if (failR.location!=NSNotFound) [as addAttribute:NSForegroundColorAttributeName value:pRed() range:failR];
+    self.statLbl.attributedText=as;
 }
 - (void)logln:(NSString *)s{
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -2514,6 +2534,8 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     NSString *why = ok?@"":farmErrReason(res);
     NSString *mark = ok?@"✓":[NSString stringWithFormat:@"✗%ld%@",(long)code, why.length?[@" — " stringByAppendingString:why]:@""];
     NSString *tag=[src isEqualToString:@"NVC"]?@"[NVC]":@"[TĐTT]";
+    BOOL okCopy=ok;
+    dispatch_async(dispatch_get_main_queue(), ^{ if (okCopy) self.farmOK++; else self.farmFail++; [self updateStatLbl]; });
     return [NSString stringWithFormat:@"%@ %@ %@", tag, note, mark];
 }
 
@@ -2542,7 +2564,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     self.out.text=[NSString stringWithFormat:@"🚜 FARM %@ · lượt %@ · delay %g %@ · %lu loại",
         rot?(incSelf?@"(đồng loạt Acc + page)":@"(đồng loạt tất cả page)"):[@": " stringByAppendingString:sName],
         cnt>0?@(cnt).stringValue:@"∞", dval, uStr, (unsigned long)self.farmTypes.count];
-    self.logN=0;
+    self.logN=0; self.farmOK=0; self.farmFail=0; [self updateStatLbl];
     [self showStatus];
     NSInteger srv=self.farmServer;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
@@ -2665,9 +2687,10 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         }
         gFarmRunning=NO;
         dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
-        [self logln:[NSString stringWithFormat:@"✓ XONG %ld job/%ld lượt%@",(long)done,(long)rounds, gFarmStop?@" (Dừng)":@""]];
+        NSInteger sOK=self.farmOK, sFail=self.farmFail;
+        [self logln:[NSString stringWithFormat:@"✓ XONG %ld job/%ld lượt (✓%ld · ✗%ld)%@",(long)done,(long)rounds,(long)sOK,(long)sFail, gFarmStop?@" (Dừng)":@""]];
         if (total>0 && !gFarmStop)
-            [self notifyDone:[NSString stringWithFormat:@"Hoàn tất %ld/%ld lượt farm — %ld job.",(long)rounds,(long)total,(long)done]];
+            [self notifyDone:[NSString stringWithFormat:@"Hoàn tất %ld/%ld lượt — ✓%ld ✗%ld",(long)rounds,(long)total,(long)sOK,(long)sFail]];
     });
 }
 // Bao khi farm xong so luot da set: local notification (keu ca khi app o nen) + alert neu dang foreground.

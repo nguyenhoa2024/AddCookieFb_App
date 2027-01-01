@@ -1,3 +1,11 @@
+## FarmKit 1.0.14 — 2027-01-01 — UI thống kê thành công/lỗi realtime ✅
+- **Thanh thống kê realtime**: `statLbl` hiển thị `✓ N thành công  ✗ N lỗi  Tổng: N` giữa nút
+  CTA và log. Cập nhật sau MỖI job — xanh lá cho thành công, đỏ cho lỗi, xám cho tổng.
+- **Ẩn khi chưa farm**: `statLbl.hidden=YES` khi total==0, tự hiện khi có job đầu tiên.
+- **Reset mỗi lần chạy**: `farmOK=farmFail=0` khi bấm Chạy Job.
+- **Log XONG có stats**: `✓ XONG 15 job/3 lượt (✓12 · ✗3)` + notification cũng hiện stats.
+- Bump `control` 1.0.13 → 1.0.14.
+
 ## FarmKit 1.0.13 — 2027-01-01 — NVC loại acc không đủ ĐK khỏi get-jobs ✅
 - **NVC skip ineligible**: acc NVC trả `ACCOUNT_NOT_ELIGIBLE` (RECHECK) → loại luôn khỏi các vòng
   sau, không gọi lại get-jobs (tiết kiệm 20s long-poll/acc/vòng).

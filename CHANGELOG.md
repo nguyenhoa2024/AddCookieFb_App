@@ -1,3 +1,15 @@
+## FarmKit 1.0.5 — 2027-01-01 — Tối ưu UI/UX: màu phân loại + card tint bar ✅
+- **Palette mở rộng:** thêm `pNvc` (teal), `pDual` (purple), `pOrange` (follow/config) — phân biệt
+  rõ server TĐTT (xanh) / NVC (teal) / Cả hai (tím) trên mọi nút và status.
+- **Server toggle đổi màu:** TĐTT=xanh, NVC=teal, Cả hai=tím — nhận diện ngay mode đang chọn.
+- **Status bar attributed text:** token TĐTT/NVC + server mode + trạng thái farm hiển thị bằng
+  màu riêng (xanh/teal/tím/xám) thay vì mono. Rút gọn hiển thị token (✓/—).
+- **Card tint bar:** mỗi card có thanh dọc 3px màu tiêu đề bên trái — KẾT NỐI (xanh), MỤC TIÊU
+  (cam), LOẠI TƯƠNG TÁC (xanh lá), TẦN SUẤT (xám). Áp cho cả 3 màn (VC, PageVC, FarmVC).
+- **Chip phân loại:** CMT=xanh lá, Follow=cam, Reaction=xanh FB — nhận diện nhóm tương tác.
+- **pMuted đậm hơn** (0.56→0.44) + **pHair sắc hơn** (0.90→0.88) — section header + border rõ hơn.
+- Bump `control` 1.0.4 → 1.0.5.
+
 ## FarmKit 1.0.4 — 2027-01-01 — Tích hợp NVC (nhiemvucheo.com) Farm Job ✅
 - **NVC API client** (`main.m` PHAN 2.6): `nvcCall()`, `nvcGet()`, `nvcGetJobs()`, `nvcReport()` —
   normalize job NVC về shape TĐTT (`job_id/action/object_id/link`), gắn `_source=NVC`.

@@ -1151,13 +1151,16 @@ static void startKeepAlive(void){
 @interface CasinoKWVC : UIViewController <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
 @end
 // ---- Bang mau dung chung (premium minimal): it mau, 1 accent duy nhat moi man ----
-static UIColor *pInk(void){ return [UIColor colorWithRed:0.11 green:0.12 blue:0.15 alpha:1]; }      // primary fill + titles + body text
-static UIColor *pAccent(void){ return [UIColor colorWithRed:0.16 green:0.42 blue:0.92 alpha:1]; }   // ONE hero CTA per screen, toggle-ON, logo, links
-static UIColor *pSlate(void){ return [UIColor colorWithRed:0.42 green:0.44 blue:0.48 alpha:1]; }    // secondary/neutral, toggle-OFF
-static UIColor *pRed(void){ return [UIColor colorWithRed:0.82 green:0.26 blue:0.26 alpha:1]; }      // destructive ONLY
-static UIColor *pMuted(void){ return [UIColor colorWithWhite:0.56 alpha:1]; }                        // section-header text
-static UIColor *pHair(void){ return [UIColor colorWithWhite:0.90 alpha:1]; }                         // hairline borders
-static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 blue:0.92 alpha:0.10]; } // chip fill
+static UIColor *pInk(void){ return [UIColor colorWithRed:0.11 green:0.12 blue:0.15 alpha:1]; }
+static UIColor *pAccent(void){ return [UIColor colorWithRed:0.16 green:0.42 blue:0.92 alpha:1]; }   // TDTT blue
+static UIColor *pNvc(void){ return [UIColor colorWithRed:0.06 green:0.60 blue:0.53 alpha:1]; }      // NVC teal
+static UIColor *pDual(void){ return [UIColor colorWithRed:0.48 green:0.28 blue:0.80 alpha:1]; }     // dual purple
+static UIColor *pSlate(void){ return [UIColor colorWithRed:0.42 green:0.44 blue:0.48 alpha:1]; }
+static UIColor *pRed(void){ return [UIColor colorWithRed:0.82 green:0.26 blue:0.26 alpha:1]; }
+static UIColor *pOrange(void){ return [UIColor colorWithRed:0.90 green:0.50 blue:0.13 alpha:1]; }   // follow/config
+static UIColor *pMuted(void){ return [UIColor colorWithWhite:0.44 alpha:1]; }
+static UIColor *pHair(void){ return [UIColor colorWithWhite:0.88 alpha:1]; }
+static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 blue:0.92 alpha:0.10]; }
 @implementation VC
 - (void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; self.bgGrad.frame=self.view.bounds; }
 - (void)viewWillAppear:(BOOL)animated{ [super viewWillAppear:animated]; [self showStatus]; }
@@ -1182,12 +1185,21 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:views];
     s.axis=UILayoutConstraintAxisVertical; s.spacing=8; return s;
 }
-- (UIView *)card:(NSString *)title body:(UIView *)body{   // the trang bo goc + tieu de muc (title rong = khong tieu de)
+- (UIView *)card:(NSString *)title body:(UIView *)body{ return [self card:title body:body tint:nil]; }
+- (UIView *)card:(NSString *)title body:(UIView *)body tint:(UIColor *)tint{
     UIView *c=[UIView new]; c.backgroundColor=[UIColor whiteColor]; c.layer.cornerRadius=14;
     c.layer.borderWidth=1.0; c.layer.borderColor=pHair().CGColor;
     NSMutableArray *subs=[NSMutableArray array];
-    if (title.length){ UILabel *h=[UILabel new]; h.text=title; h.textColor=pMuted();
-        h.font=[UIFont systemFontOfSize:12 weight:UIFontWeightBold]; [subs addObject:h]; }
+    if (title.length){
+        UILabel *h=[UILabel new]; h.text=title; h.textColor=tint?:pMuted();
+        h.font=[UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+        if (tint){ UIView *bar=[UIView new]; bar.backgroundColor=tint; bar.layer.cornerRadius=1.5;
+            bar.translatesAutoresizingMaskIntoConstraints=NO;
+            [NSLayoutConstraint activateConstraints:@[[bar.widthAnchor constraintEqualToConstant:3],[bar.heightAnchor constraintEqualToConstant:14]]];
+            UIStackView *hRow=[[UIStackView alloc] initWithArrangedSubviews:@[bar,h]]; hRow.axis=UILayoutConstraintAxisHorizontal; hRow.spacing=6; hRow.alignment=UIStackViewAlignmentCenter;
+            [subs addObject:hRow]; }
+        else [subs addObject:h];
+    }
     [subs addObject:body];
     UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:subs];
     s.axis=UILayoutConstraintAxisVertical; s.spacing=10; s.translatesAutoresizingMaskIntoConstraints=NO;
@@ -1299,10 +1311,10 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     // thanh Token/Cookie luôn hiện (không bị Auto Layout ép khuất khi tràn màn).
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[
         head,
-        [self card:@"TÀI KHOẢN" body:[self col:@[self.status, tokRow]]],
-        [self card:@"MỤC TIÊU / NỘI DUNG" body:[self col:@[self.objField, self.textField]]],
+        [self card:@"TÀI KHOẢN" body:[self col:@[self.status, tokRow]] tint:pAccent()],
+        [self card:@"MỤC TIÊU / NỘI DUNG" body:[self col:@[self.objField, self.textField]] tint:pOrange()],
         [self card:@"" body:[self col:@[rhead, reacts]]],
-        [self card:@"CHỨC NĂNG" body:[self col:@[acts1, acts2, acts3, acts4]]],
+        [self card:@"CHỨC NĂNG" body:[self col:@[acts1, acts2, acts3, acts4]] tint:pSlate()],
         logbar, self.out ]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=10;
     v.translatesAutoresizingMaskIntoConstraints=NO;
@@ -1638,12 +1650,21 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     x.clearButtonMode=UITextFieldViewModeWhileEditing; [x.heightAnchor constraintEqualToConstant:40].active=YES; return x; }
 - (UIStackView *)col:(NSArray *)v{ UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:v];
     s.axis=UILayoutConstraintAxisVertical; s.spacing=8; return s; }
-- (UIView *)card:(NSString *)title body:(UIView *)body{   // the trang bo goc + tieu de muc (title rong = khong tieu de)
+- (UIView *)card:(NSString *)title body:(UIView *)body{ return [self card:title body:body tint:nil]; }
+- (UIView *)card:(NSString *)title body:(UIView *)body tint:(UIColor *)tint{
     UIView *c=[UIView new]; c.backgroundColor=[UIColor whiteColor]; c.layer.cornerRadius=14;
     c.layer.borderWidth=1.0; c.layer.borderColor=pHair().CGColor;
     NSMutableArray *subs=[NSMutableArray array];
-    if (title.length){ UILabel *h=[UILabel new]; h.text=title; h.textColor=pMuted();
-        h.font=[UIFont systemFontOfSize:12 weight:UIFontWeightBold]; [subs addObject:h]; }
+    if (title.length){
+        UILabel *h=[UILabel new]; h.text=title; h.textColor=tint?:pMuted();
+        h.font=[UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+        if (tint){ UIView *bar=[UIView new]; bar.backgroundColor=tint; bar.layer.cornerRadius=1.5;
+            bar.translatesAutoresizingMaskIntoConstraints=NO;
+            [NSLayoutConstraint activateConstraints:@[[bar.widthAnchor constraintEqualToConstant:3],[bar.heightAnchor constraintEqualToConstant:14]]];
+            UIStackView *hRow=[[UIStackView alloc] initWithArrangedSubviews:@[bar,h]]; hRow.axis=UILayoutConstraintAxisHorizontal; hRow.spacing=6; hRow.alignment=UIStackViewAlignmentCenter;
+            [subs addObject:hRow]; }
+        else [subs addObject:h];
+    }
     [subs addObject:body];
     UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:subs];
     s.axis=UILayoutConstraintAxisVertical; s.spacing=10; s.translatesAutoresizingMaskIntoConstraints=NO;
@@ -1708,9 +1729,9 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     // Bọc UIScrollView => màn nhỏ (SE/6S) cuộn được, thanh trạng thái Page luôn hiện.
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:@[
         head,
-        [self card:@"CHỌN PAGE" body:[self col:@[self.status, r1, r2]]],
-        [self card:@"MỤC TIÊU / NỘI DUNG" body:[self col:@[self.objF, self.msgF]]],
-        [self card:@"TƯƠNG TÁC" body:[self col:@[r3, r5, rAll, r4]]],
+        [self card:@"CHỌN PAGE" body:[self col:@[self.status, r1, r2]] tint:pAccent()],
+        [self card:@"MỤC TIÊU / NỘI DUNG" body:[self col:@[self.objF, self.msgF]] tint:pOrange()],
+        [self card:@"TƯƠNG TÁC" body:[self col:@[r3, r5, rAll, r4]] tint:[UIColor colorWithRed:0.20 green:0.56 blue:0.24 alpha:1]],
         self.out]];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=10;
     v.translatesAutoresizingMaskIntoConstraints=NO;
@@ -1931,12 +1952,19 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     x.clearButtonMode=UITextFieldViewModeWhileEditing; [x.heightAnchor constraintEqualToConstant:40].active=YES; return x; }
 - (UIStackView *)row:(NSArray *)a{ UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:a];
     s.axis=UILayoutConstraintAxisHorizontal; s.distribution=UIStackViewDistributionFillEqually; s.spacing=6; return s; }
-- (UIView *)card:(NSString *)title body:(UIView *)body{   // the trang bo goc + tieu de muc -> gom nhom giao dien
+- (UIView *)card:(NSString *)title body:(UIView *)body{ return [self card:title body:body tint:nil]; }
+- (UIView *)card:(NSString *)title body:(UIView *)body tint:(UIColor *)tint{
     UIView *c=[UIView new]; c.backgroundColor=[UIColor whiteColor]; c.layer.cornerRadius=14;
     c.layer.borderWidth=1.0; c.layer.borderColor=pHair().CGColor;
-    UILabel *h=[UILabel new]; h.text=title; h.textColor=pMuted();
+    UILabel *h=[UILabel new]; h.text=title; h.textColor=tint?:pMuted();
     h.font=[UIFont systemFontOfSize:12 weight:UIFontWeightBold];
-    UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:@[h,body]];
+    UIView *bar=nil;
+    if (tint){ bar=[UIView new]; bar.backgroundColor=tint; bar.layer.cornerRadius=1.5;
+        bar.translatesAutoresizingMaskIntoConstraints=NO;
+        [NSLayoutConstraint activateConstraints:@[[bar.widthAnchor constraintEqualToConstant:3],[bar.heightAnchor constraintEqualToConstant:14]]]; }
+    UIStackView *hRow;
+    if (bar){ hRow=[[UIStackView alloc] initWithArrangedSubviews:@[bar,h]]; hRow.axis=UILayoutConstraintAxisHorizontal; hRow.spacing=6; hRow.alignment=UIStackViewAlignmentCenter; }
+    UIStackView *s=[[UIStackView alloc] initWithArrangedSubviews:@[bar?hRow:h,body]];
     s.axis=UILayoutConstraintAxisVertical; s.spacing=10; s.translatesAutoresizingMaskIntoConstraints=NO;
     [c addSubview:s];
     [NSLayoutConstraint activateConstraints:@[
@@ -1971,10 +1999,13 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
 - (NSString *)srvLabel{
     switch(self.farmServer){ case 1: return @"Server: NVC"; case 2: return @"Server: Cả hai"; default: return @"Server: TĐTT"; }
 }
+- (UIColor *)srvColor{
+    switch(self.farmServer){ case 1: return pNvc(); case 2: return pDual(); default: return pAccent(); }
+}
 - (void)toggleServer{
     self.farmServer=(self.farmServer+1)%3;
     [self.srvBtn setTitle:[self srvLabel] forState:0];
-    self.srvBtn.backgroundColor=(self.farmServer==0)?pSlate():pAccent();
+    self.srvBtn.backgroundColor=[self srvColor];
     NSArray *names=@[@"Chỉ TĐTT (Trao Đổi Tương Tác)",@"Chỉ NVC (Nhiệm Vụ Chéo)",@"Cả hai (xen kẽ TĐTT ↔ NVC)"];
     [self toast:names[self.farmServer]];
     [self showStatus];
@@ -1985,11 +2016,16 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     self.reactCmtBtn.backgroundColor=self.reactOnCmt?pAccent():pSlate();
     [self toast:self.reactOnCmt?@"Like/cảm xúc thả vào BÌNH LUẬN (field _cmt)":@"Like/cảm xúc thả vào BÀI VIẾT"];
 }
+- (UIColor *)chipColorOn:(NSString *)field{
+    if ([field isEqualToString:@"commentfb"]) return [UIColor colorWithRed:0.20 green:0.56 blue:0.24 alpha:1];
+    if ([field isEqualToString:@"follow_all"]) return pOrange();
+    return pAccent();
+}
 - (void)toggleType:(UIButton *)b{
     if (b.tag<0 || b.tag>=(NSInteger)self.typeDefs.count) return;
     NSString *f=self.typeDefs[b.tag][1]; BOOL on=[self.farmTypes containsObject:f];
     if (on) [self.farmTypes removeObject:f]; else [self.farmTypes addObject:f];
-    b.backgroundColor=on?pSlate():pAccent();
+    b.backgroundColor=on?pSlate():[self chipColorOn:f];
     if (!on && [f isEqualToString:@"commentfb"]) [self toast:[NSString stringWithFormat:@"⚠️ CMT (page thường 403) · nước: %@",[self cmtName:self.cmtCountry]]];
 }
 // vn = de tron (commentfb), con lai them suffix _all/_thailand/_us
@@ -2067,7 +2103,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     self.nvcTokF=[self f:@"NVC token  (nvc_sk_...)"]; self.nvcTokF.text=nvcToken();
     [self.nvcTokF addTarget:self action:@selector(nvcTokChanged) forControlEvents:UIControlEventEditingChanged];
     self.farmServer=0;
-    self.srvBtn=[self b:[self srvLabel] sel:@selector(toggleServer) color:gray];
+    self.srvBtn=[self b:[self srvLabel] sel:@selector(toggleServer) color:fbblue];
     self.uidF=[self f:@"UID / link (trống = dùng Acc chính hoặc Page đang chọn)"];
     self.countF=[self f:@"Số lần (0=∞)"]; self.countF.keyboardType=UIKeyboardTypeNumberPad;
     self.delayF=[self f:@"Delay"]; self.delayF.keyboardType=UIKeyboardTypeDecimalPad;
@@ -2079,7 +2115,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
 
     self.rotBtn=[self b:@"Xoay: TẮT" sel:@selector(toggleRotate) color:gray];
     UIStackView *r0=[self row:@[ [self b:@"Chọn Page/Acc" sel:@selector(doPickPage) color:purple], self.rotBtn ]];
-    UIButton *cfgBtn=[self b:@"⚙️ Cấu hình UID  (lần đầu / qua 24h)" sel:@selector(doConfig) color:green];
+    UIButton *cfgBtn=[self b:@"⚙️ Cấu hình UID  (lần đầu / qua 24h)" sel:@selector(doConfig) color:pOrange()];
     // CTA chinh + Dung: nut lon noi bat, mau xanh/do tach biet
     UIButton *runBtn=[UIButton buttonWithType:UIButtonTypeSystem]; [runBtn setTitle:@"▶  Chạy Job" forState:0];
     [runBtn setTitleColor:[UIColor whiteColor] forState:0]; runBtn.backgroundColor=fbblue;
@@ -2107,7 +2143,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     for (NSInteger i=0;i<(NSInteger)self.typeDefs.count;i++){
         NSArray *d=self.typeDefs[i]; BOOL on=[self.farmTypes containsObject:d[1]];
         UIButton *tb=[UIButton buttonWithType:UIButtonTypeSystem]; [tb setTitle:d[0] forState:0];
-        [tb setTitleColor:[UIColor whiteColor] forState:0]; tb.backgroundColor=on?pAccent():pSlate();
+        [tb setTitleColor:[UIColor whiteColor] forState:0]; tb.backgroundColor=on?[self chipColorOn:d[1]]:pSlate();
         tb.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; tb.layer.cornerRadius=9;
         tb.titleLabel.adjustsFontSizeToFitWidth=YES; tb.titleLabel.minimumScaleFactor=0.6; tb.tag=i;
         [tb addTarget:self action:@selector(toggleType:) forControlEvents:UIControlEventTouchUpInside];
@@ -2150,10 +2186,10 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     UIStackView *tokBody=[[UIStackView alloc] initWithArrangedSubviews:@[self.tokF, self.nvcTokF, self.srvBtn]];
     tokBody.axis=UILayoutConstraintAxisVertical; tokBody.spacing=8;
     NSArray *vItems=@[ head, card,
-        [self card:@"KẾT NỐI" body:tokBody],
-        [self card:@"MỤC TIÊU" body:tgtBody],
-        [self card:@"LOẠI TƯƠNG TÁC" body:actBody],
-        [self card:@"TẦN SUẤT  (số lần · delay)" body:drow],
+        [self card:@"KẾT NỐI" body:tokBody tint:pAccent()],
+        [self card:@"MỤC TIÊU" body:tgtBody tint:pOrange()],
+        [self card:@"LOẠI TƯƠNG TÁC" body:actBody tint:[UIColor colorWithRed:0.20 green:0.56 blue:0.24 alpha:1]],
+        [self card:@"TẦN SUẤT  (số lần · delay)" body:drow tint:pSlate()],
         actRow, self.out ];
     UIStackView *v=[[UIStackView alloc] initWithArrangedSubviews:vItems];
     v.axis=UILayoutConstraintAxisVertical; v.spacing=10; v.translatesAutoresizingMaskIntoConstraints=NO;
@@ -2194,13 +2230,27 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     NSString *pg;
     if (gFarmRunning && self.curFarmPage.length) pg=[NSString stringWithFormat:@"🔄 %@",self.curFarmPage];
     else if (self.rotatePages) pg=[NSString stringWithFormat:@"🔄 xoay %@%lu page",self.rotIncludeSelf?@"Acc + ":@"",(unsigned long)self.pages.count];
-    else pg=self.selTok.length?[NSString stringWithFormat:@"🟢 %@ (id=%@, token %lu)",self.selName,self.selId,(unsigned long)self.selTok.length]:@"⚪️ chưa chọn";
+    else pg=self.selTok.length?[NSString stringWithFormat:@"🟢 %@ (id=%@)",self.selName,self.selId]:@"⚪️ chưa chọn";
     NSArray *srvN=@[@"TĐTT",@"NVC",@"Cả hai"];
-    self.status.text=[NSString stringWithFormat:@"TĐTT: %@ · NVC: %@ · %@\n%@ · Page: %@",
-        tk.length?[NSString stringWithFormat:@"%lu",(unsigned long)tk.length]:@"—",
-        nk.length?[NSString stringWithFormat:@"%lu",(unsigned long)nk.length]:@"—",
-        srvN[self.farmServer],
+    NSString *plain=[NSString stringWithFormat:@"TĐTT: %@  ·  NVC: %@  ·  %@\n%@  ·  %@",
+        tk.length?@"✓":@"—", nk.length?@"✓":@"—", srvN[self.farmServer],
         gFarmRunning?@"▶️ ĐANG FARM":@"⏹ dừng", pg];
+    NSMutableAttributedString *as=[[NSMutableAttributedString alloc] initWithString:plain
+        attributes:@{NSFontAttributeName:[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium],
+                     NSForegroundColorAttributeName:pInk()}];
+    // TDTT token color
+    NSRange tdR=[plain rangeOfString:tk.length?@"TĐTT: ✓":@"TĐTT: —"];
+    if (tdR.location!=NSNotFound) [as addAttribute:NSForegroundColorAttributeName value:tk.length?pAccent():pSlate() range:tdR];
+    // NVC token color
+    NSRange nvR=[plain rangeOfString:nk.length?@"NVC: ✓":@"NVC: —"];
+    if (nvR.location!=NSNotFound) [as addAttribute:NSForegroundColorAttributeName value:nk.length?pNvc():pSlate() range:nvR];
+    // Server mode color
+    NSRange svR=[plain rangeOfString:srvN[self.farmServer]];
+    if (svR.location!=NSNotFound) [as addAttribute:NSForegroundColorAttributeName value:[self srvColor] range:svR];
+    // Farm state
+    if (gFarmRunning){ NSRange fr=[plain rangeOfString:@"▶️ ĐANG FARM"];
+        if (fr.location!=NSNotFound) [as addAttribute:NSForegroundColorAttributeName value:[self srvColor] range:fr]; }
+    self.status.attributedText=as;
 }
 - (void)logln:(NSString *)s{
     dispatch_async(dispatch_get_main_queue(), ^{

@@ -794,7 +794,7 @@ static NSArray *nvcGetJobs(NSString *uid, NSString *fields, NSString *auth, NSSt
                 NSString *cat=farmStr(j[@"category"]); NSString *action=cat;
                 if ([cat isEqualToString:@"reaction"]){ action=[farmStr(j[@"reaction"]) lowercaseString]; if (!action.length) action=@"like"; }
                 else if ([cat isEqualToString:@"comment"]) action=@"commentfb";
-                else if ([cat isEqualToString:@"join"]) action=@"follow";
+                else if ([cat isEqualToString:@"join"]) action=@"join";
                 else if ([cat isEqualToString:@"review"]) action=@"like";
                 NSString *url=farmStr(j[@"jobUrl"]);
                 NSString *obj=farmStr(j[@"postId"]);

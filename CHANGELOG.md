@@ -1,3 +1,12 @@
+## FarmKit 1.0.12 — 2027-01-01 — Fix NVC join: dùng đúng handler /members thay /subscribers ✅
+- **Fix NVC `join` mapping**: category `join` trước map thành action `follow` → gọi `{uid}/subscribers`
+  (follow user) thay vì `{gid}/members` (join group). Giờ map đúng `join` → dùng join handler có sẵn
+  từ v1.0.10.
+- **Audit TDTT API**: chuẩn — report format, get-jobs parse, config-uid, token handling đều đúng.
+- **Audit NVC API**: chuẩn — nvcReport (fixed v1.0.11), nvcGetJobs normalize, nvcFieldsToParams,
+  token auto-prefix, error handling (RELOAD_GAP/RECHECK/NO_CLAIMABLE_TASKS) đều đúng.
+- Bump `control` 1.0.11 → 1.0.12.
+
 ## FarmKit 1.0.11 — 2027-01-01 — Fix NVC report 400: truyền đúng field theo category ✅
 - **Fix `nvcReport`**: nhận job dict gốc thay vì field rời → lấy đúng `_nvc_cat`, `_nvc_react`,
   `_nvc_cpos` từ job NVC trả về.

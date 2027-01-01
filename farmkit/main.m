@@ -673,6 +673,136 @@ static NSString *farmErrReason(NSString *res){
     }
     return msg.length?(msg.length>60?[[msg substringToIndex:60] stringByAppendingString:@"…"]:msg):@"";
 }
+// ============================================================================
+// PHAN 2.6: NVC (Nhiem Vu Cheo - nhiemvucheo.com) API client
+// Token NVC KHONG hardcode: user dan o Farm page, luu NSUserDefaults (key nvc_token).
+// ============================================================================
+#define NVC_BASE @"https://nhiemvucheo.com/api/v1/account"
+
+static void setNvcToken(NSString *t){ [[NSUserDefaults standardUserDefaults] setObject:(t?:@"") forKey:@"nvc_token"]; }
+static NSString *nvcToken(void){
+    NSString *t=[[[NSUserDefaults standardUserDefaults] stringForKey:@"nvc_token"]?:@"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (t.length && ![t hasPrefix:@"Bearer "] && ![t hasPrefix:@"bearer "]) t=[@"Bearer " stringByAppendingString:t];
+    return t;
+}
+
+static NSDictionary *nvcCall(NSString *method, NSString *path, NSDictionary *bodyObj, NSString *auth, NSInteger *codeOut){
+    NSString *url=[NVC_BASE stringByAppendingString:path];
+    NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]];
+    req.HTTPMethod=method; req.timeoutInterval=35;
+    [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    [req setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+    [req setValue:(auth?:@"") forHTTPHeaderField:@"Authorization"];
+    if (bodyObj) req.HTTPBody=[NSJSONSerialization dataWithJSONObject:bodyObj options:0 error:nil];
+    dispatch_semaphore_t sem=dispatch_semaphore_create(0);
+    __block NSDictionary *out=nil; __block NSInteger code=0;
+    NSURLSessionDataTask *t=[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data,NSURLResponse *resp,NSError *err){
+        if ([resp isKindOfClass:[NSHTTPURLResponse class]]) code=((NSHTTPURLResponse*)resp).statusCode;
+        if (!err && data.length){ id o=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]; if ([o isKindOfClass:[NSDictionary class]]) out=o; }
+        dispatch_semaphore_signal(sem);
+    }];
+    [t resume]; dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW,(int64_t)40*NSEC_PER_SEC));
+    if (codeOut) *codeOut=code; return out;
+}
+
+// NVC GET voi query string
+static NSDictionary *nvcGet(NSString *path, NSDictionary *params, NSString *auth, NSInteger *codeOut){
+    NSMutableString *url=[NSMutableString stringWithString:[NVC_BASE stringByAppendingString:path]];
+    if (params.count){
+        [url appendString:@"?"]; NSInteger i=0;
+        for (NSString *k in params){ if (i++) [url appendString:@"&"]; [url appendFormat:@"%@=%@",k,[params[k] stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]]]; }
+    }
+    NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]];
+    req.HTTPMethod=@"GET"; req.timeoutInterval=35;
+    [req setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+    [req setValue:(auth?:@"") forHTTPHeaderField:@"Authorization"];
+    dispatch_semaphore_t sem=dispatch_semaphore_create(0);
+    __block NSDictionary *out=nil; __block NSInteger code=0;
+    NSURLSessionDataTask *t=[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data,NSURLResponse *resp,NSError *err){
+        if ([resp isKindOfClass:[NSHTTPURLResponse class]]) code=((NSHTTPURLResponse*)resp).statusCode;
+        if (!err && data.length){ id o=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]; if ([o isKindOfClass:[NSDictionary class]]) out=o; }
+        dispatch_semaphore_signal(sem);
+    }];
+    [t resume]; dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW,(int64_t)40*NSEC_PER_SEC));
+    if (codeOut) *codeOut=code; return out;
+}
+
+// Map TDTT fields (like_all,love_all...) → NVC category+reaction
+static void nvcFieldsToParams(NSString *fields, NSMutableString *cats, NSMutableString *reacts){
+    NSMutableSet *sc=[NSMutableSet set], *sr=[NSMutableSet set];
+    NSSet *REACT=[NSSet setWithArray:@[@"like",@"love",@"care",@"haha",@"wow",@"sad",@"angry"]];
+    for (NSString *tok in [fields componentsSeparatedByString:@","]){
+        NSString *base=farmBaseAction(tok);
+        if ([base isEqualToString:@"commentfb"]||[base isEqualToString:@"comment"]){ [sc addObject:@"comment"]; }
+        else if ([base isEqualToString:@"follow"]){ [sc addObject:@"follow"]; }
+        else if ([base isEqualToString:@"share"]){ [sc addObject:@"share"]; }
+        else if ([REACT containsObject:base]){ [sc addObject:@"reaction"]; [sr addObject:base]; }
+    }
+    if (!sc.count) [sc addObjectsFromArray:@[@"reaction",@"comment",@"follow"]];
+    [cats appendString:[[sc allObjects] componentsJoinedByString:@","]];
+    [reacts appendString:[[sr allObjects] componentsJoinedByString:@","]];
+}
+
+// NVC get-jobs: GET /jobs → normalize job shape (giong TDTT)
+static NSArray *nvcGetJobs(NSString *uid, NSString *fields, NSString *auth, NSString **outStatus){
+    NSMutableString *cats=[NSMutableString string], *reacts=[NSMutableString string];
+    nvcFieldsToParams(fields, cats, reacts);
+    NSMutableDictionary *p=[NSMutableDictionary dictionaryWithDictionary:@{@"uid":uid, @"category":cats, @"limit":@"15", @"wait":@"20"}];
+    if (reacts.length) p[@"reaction"]=reacts;
+    NSInteger code=0;
+    NSDictionary *resp=nvcGet(@"/jobs", p, auth, &code);
+    if (!resp){ if (outStatus) *outStatus=@"ERROR"; return nil; }
+    if ([resp[@"success"] isEqual:@YES] && [resp[@"data"] isKindOfClass:[NSDictionary class]]){
+        NSDictionary *d=resp[@"data"];
+        NSArray *raw=d[@"jobs"];
+        if ([raw isKindOfClass:[NSArray class]] && raw.count>0){
+            NSMutableArray *jobs=[NSMutableArray array];
+            for (NSDictionary *j in raw){
+                if (![j isKindOfClass:[NSDictionary class]]) continue;
+                NSString *cat=farmStr(j[@"category"]); NSString *action=cat;
+                if ([cat isEqualToString:@"reaction"]) action=[farmStr(j[@"reaction"]) lowercaseString]; if (!action.length) action=@"like";
+                if ([cat isEqualToString:@"comment"]) action=@"commentfb";
+                NSString *url=farmStr(j[@"jobUrl"]);
+                NSString *obj=farmStr(j[@"postId"]);
+                if (!obj.length) obj=firstGroup(url,@"story_fbid=([0-9]+)")?:firstGroup(url,@"fbid=([0-9]+)")?:firstGroup(url,@"/permalink/([0-9]+)")?:firstGroup(url,@"/posts/([0-9]+)")?:firstGroup(url,@"([0-9]{8,})")?:@"";
+                [jobs addObject:@{
+                    @"job_id":farmStr(j[@"job"]),
+                    @"action":action, @"object_id":obj,
+                    @"link":url, @"full_link":url,
+                    @"job_info":farmStr(j[@"comment"]),
+                    @"author_id":farmStr(j[@"targetUid"]),
+                    @"_nvc_job":farmStr(j[@"job"]),
+                    @"_nvc_cat":cat,
+                    @"_nvc_react":farmStr(j[@"reaction"]),
+                    @"_nvc_cpos":j[@"commentPos"]?:@0,
+                    @"_source":@"NVC"
+                }];
+            }
+            if (outStatus) *outStatus=@"OK"; return jobs;
+        }
+        NSString *stop=farmStr(d[@"stopReason"]);
+        if ([stop isEqualToString:@"NO_CLAIMABLE_TASKS"]||[stop isEqualToString:@"USER_PENDING_LIMIT"]){ if (outStatus) *outStatus=@"NO_JOB"; return nil; }
+        if ([stop isEqualToString:@"RELOAD_GAP"]){ if (outStatus) *outStatus=@"RATE_LIMITED"; return nil; }
+        if ([stop isEqualToString:@"ACCOUNT_NOT_ELIGIBLE"]){ if (outStatus) *outStatus=@"RECHECK"; return nil; }
+        if (outStatus) *outStatus=@"NO_JOB"; return nil;
+    }
+    if (outStatus) *outStatus=@"ERROR"; return nil;
+}
+
+// NVC report: complete (success) hoac skip (fail)
+static void nvcReport(BOOL ok, NSString *jobId, NSString *uid, NSString *action, NSString *auth){
+    if (ok){
+        NSMutableDictionary *item=[@{@"uid":uid, @"job":jobId} mutableCopy];
+        NSString *base=farmBaseAction(action);
+        NSSet *REACT=[NSSet setWithArray:@[@"like",@"love",@"care",@"haha",@"wow",@"sad",@"angry"]];
+        if ([REACT containsObject:base]) item[@"reaction"]=[base uppercaseString];
+        if ([base isEqualToString:@"commentfb"]||[base isEqualToString:@"comment"]) item[@"commentPos"]=@0;
+        nvcCall(@"POST",@"/jobs/complete",@{@"items":@[item]},auth,NULL);
+    } else {
+        nvcCall(@"POST",@"/jobs/skip",@{@"uid":uid,@"job":jobId},auth,NULL);
+    }
+}
+
 // co de FarmVC (nut Dung) ngat vong farm dang chay o background.
 static volatile BOOL gFarmStop=NO, gFarmRunning=NO;
 
@@ -994,7 +1124,7 @@ static void startKeepAlive(void){
 @property(strong) CAGradientLayer *bgGrad;
 @end
 @interface FarmVC : UIViewController <UITextFieldDelegate>
-@property(strong) UITextField *tokF, *uidF, *countF, *delayF;   // TDTT token, uid farm, so luot, delay phut
+@property(strong) UITextField *tokF, *nvcTokF, *uidF, *countF, *delayF;   // TDTT token, NVC token, uid farm, so luot, delay
 @property(strong) UITextView *out;
 @property(strong) UILabel *status;
 @property(strong) CAGradientLayer *bgGrad;
@@ -1014,6 +1144,8 @@ static void startKeepAlive(void){
 @property(strong) UIButton *reactCmtBtn;                         // toggle tha like/cam xuc vao COMMENT
 @property(assign) BOOL reactOnCmt;                               // YES=chen _cmt vao field reaction/like (tha vao binh luan)
 @property(copy)   NSString *curFarmPage;                         // ten page dang farm (hien khi xoay page)
+@property(strong) UIButton *srvBtn;                              // toggle server: TDTT / NVC / Ca hai
+@property(assign) NSInteger farmServer;                           // 0=TDTT only, 1=NVC only, 2=Ca hai (xen ke)
 @end
 // Man quan ly tu khoa casino: table chuan (moi tu 1 dong) + o Them + vuot-xoa + tu luu.
 @interface CasinoKWVC : UIViewController <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
@@ -1835,6 +1967,18 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     [self applyRotUI]; [self showStatus];
     [self toast:withSelf?@"✅ Xoay Acc chính + TẤT CẢ page":@"✅ Xoay CHỈ tất cả Page (không gồm acc)"];
 }
+- (void)nvcTokChanged{ setNvcToken([self trim:self.nvcTokF.text]); }
+- (NSString *)srvLabel{
+    switch(self.farmServer){ case 1: return @"Server: NVC"; case 2: return @"Server: Cả hai"; default: return @"Server: TĐTT"; }
+}
+- (void)toggleServer{
+    self.farmServer=(self.farmServer+1)%3;
+    [self.srvBtn setTitle:[self srvLabel] forState:0];
+    self.srvBtn.backgroundColor=(self.farmServer==0)?pSlate():pAccent();
+    NSArray *names=@[@"Chỉ TĐTT (Trao Đổi Tương Tác)",@"Chỉ NVC (Nhiệm Vụ Chéo)",@"Cả hai (xen kẽ TĐTT ↔ NVC)"];
+    [self toast:names[self.farmServer]];
+    [self showStatus];
+}
 - (void)toggleReactCmt{
     self.reactOnCmt=!self.reactOnCmt;
     [self.reactCmtBtn setTitle:(self.reactOnCmt?@"Reaction/Like: vào COMMENT":@"Reaction/Like: vào BÀI") forState:0];
@@ -1899,7 +2043,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     UIColor *red=pRed();
     UIColor *gray=pSlate();
 
-    UILabel *title=[UILabel new]; title.text=@"Farm Job (TĐTT)"; title.textColor=pInk();
+    UILabel *title=[UILabel new]; title.text=@"Farm Job"; title.textColor=pInk();
     title.font=[UIFont systemFontOfSize:20 weight:UIFontWeightBold];
     UIButton *close=[UIButton buttonWithType:UIButtonTypeSystem]; [close setTitle:@"✕ Đóng" forState:0];
     [close setTitleColor:gray forState:0]; close.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
@@ -1918,9 +2062,12 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         [self.status.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
         [self.status.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12] ]];
 
-    self.tokF=[self f:@"TDTT API token  (Bearer xxx|yyy) — lưu máy, KHÔNG lên git"];
-    self.tokF.text=tdttToken();
-    [self.tokF addTarget:self action:@selector(tokChanged) forControlEvents:UIControlEventEditingChanged];  // tu luu NGAY khi go -> dong app mo lai khong hoi
+    self.tokF=[self f:@"TĐTT token  (Bearer xxx|yyy)"]; self.tokF.text=tdttToken();
+    [self.tokF addTarget:self action:@selector(tokChanged) forControlEvents:UIControlEventEditingChanged];
+    self.nvcTokF=[self f:@"NVC token  (nvc_sk_...)"]; self.nvcTokF.text=nvcToken();
+    [self.nvcTokF addTarget:self action:@selector(nvcTokChanged) forControlEvents:UIControlEventEditingChanged];
+    self.farmServer=0;
+    self.srvBtn=[self b:[self srvLabel] sel:@selector(toggleServer) color:gray];
     self.uidF=[self f:@"UID / link (trống = dùng Acc chính hoặc Page đang chọn)"];
     self.countF=[self f:@"Số lần (0=∞)"]; self.countF.keyboardType=UIKeyboardTypeNumberPad;
     self.delayF=[self f:@"Delay"]; self.delayF.keyboardType=UIKeyboardTypeDecimalPad;
@@ -2000,8 +2147,10 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     [actItems addObject:self.reactCmtBtn]; [actItems addObject:casinoBtn];
     UIStackView *actBody=[[UIStackView alloc] initWithArrangedSubviews:actItems];
     actBody.axis=UILayoutConstraintAxisVertical; actBody.spacing=8;
+    UIStackView *tokBody=[[UIStackView alloc] initWithArrangedSubviews:@[self.tokF, self.nvcTokF, self.srvBtn]];
+    tokBody.axis=UILayoutConstraintAxisVertical; tokBody.spacing=8;
     NSArray *vItems=@[ head, card,
-        [self card:@"KẾT NỐI" body:self.tokF],
+        [self card:@"KẾT NỐI" body:tokBody],
         [self card:@"MỤC TIÊU" body:tgtBody],
         [self card:@"LOẠI TƯƠNG TÁC" body:actBody],
         [self card:@"TẦN SUẤT  (số lần · delay)" body:drow],
@@ -2023,7 +2172,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         [v.trailingAnchor constraintEqualToAnchor:cg.trailingAnchor constant:-10],
         [v.widthAnchor constraintEqualToAnchor:fg.widthAnchor constant:-20] ]];
     [self showStatus];
-    self.out.text=@"1) Dán TDTT token — TỰ LƯU ngay khi gõ (mở lại không hỏi).\n2) 'Cấu hình UID' — tự lấy acc chính + MỌI page rồi đăng ký (lần đầu / qua 24h).\n3) 'Chọn Page/Acc' → chọn 1 trong: Acc chính · 1 Page · Tất cả Page · Acc chính + tất cả Page → 'Chạy Job'.";
+    self.out.text=@"1) Dán token TĐTT và/hoặc NVC — TỰ LƯU ngay khi gõ.\n2) Chọn Server: TĐTT / NVC / Cả hai.\n3) 'Cấu hình UID' — tự đăng ký acc + page.\n4) 'Chọn Page/Acc' → Chạy Job.";
     UITapGestureRecognizer *kb=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissKb)];
     kb.cancelsTouchesInView=NO; [self.view addGestureRecognizer:kb];   // tap ra ngoai = tat ban phim
 }
@@ -2041,13 +2190,16 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         [UIView animateWithDuration:0.3 delay:1.5 options:0 animations:^{ l.alpha=0; } completion:^(BOOL f2){ [l removeFromSuperview]; }]; }];
 }
 - (void)showStatus{
-    NSString *tk=tdttToken();
+    NSString *tk=tdttToken(), *nk=nvcToken();
     NSString *pg;
-    if (gFarmRunning && self.curFarmPage.length) pg=[NSString stringWithFormat:@"🔄 %@",self.curFarmPage];   // dang farm (xoay page) -> hien page hien tai + so page
+    if (gFarmRunning && self.curFarmPage.length) pg=[NSString stringWithFormat:@"🔄 %@",self.curFarmPage];
     else if (self.rotatePages) pg=[NSString stringWithFormat:@"🔄 xoay %@%lu page",self.rotIncludeSelf?@"Acc + ":@"",(unsigned long)self.pages.count];
     else pg=self.selTok.length?[NSString stringWithFormat:@"🟢 %@ (id=%@, token %lu)",self.selName,self.selId,(unsigned long)self.selTok.length]:@"⚪️ chưa chọn";
-    self.status.text=[NSString stringWithFormat:@"TDTT token: %@  •  %@\nPage farm: %@",
-        tk.length?[NSString stringWithFormat:@"%lu ký tự",(unsigned long)tk.length]:@"(chưa nhập)",
+    NSArray *srvN=@[@"TĐTT",@"NVC",@"Cả hai"];
+    self.status.text=[NSString stringWithFormat:@"TĐTT: %@ · NVC: %@ · %@\n%@ · Page: %@",
+        tk.length?[NSString stringWithFormat:@"%lu",(unsigned long)tk.length]:@"—",
+        nk.length?[NSString stringWithFormat:@"%lu",(unsigned long)nk.length]:@"—",
+        srvN[self.farmServer],
         gFarmRunning?@"▶️ ĐANG FARM":@"⏹ dừng", pg];
 }
 - (void)logln:(NSString *)s{
@@ -2135,8 +2287,10 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     });
 }
 - (BOOL)saveTokOrWarn{
-    setTdttToken([self trim:self.tokF.text]); [self showStatus];
-    if (!tdttToken().length){ [self toast:@"❌ Nhập TDTT token trước"]; return NO; }
+    setTdttToken([self trim:self.tokF.text]); setNvcToken([self trim:self.nvcTokF.text]); [self showStatus];
+    if (self.farmServer==0 && !tdttToken().length){ [self toast:@"❌ Nhập TĐTT token trước"]; return NO; }
+    if (self.farmServer==1 && !nvcToken().length){ [self toast:@"❌ Nhập NVC token trước"]; return NO; }
+    if (self.farmServer==2 && !tdttToken().length && !nvcToken().length){ [self toast:@"❌ Nhập ít nhất 1 token (TĐTT hoặc NVC)"]; return NO; }
     return YES;
 }
 
@@ -2167,13 +2321,21 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
             if (!dup) [tg addObject:@[uid,@"(nhập tay)"]];
         }
         if (tg.count==0){ [self logln:[NSString stringWithFormat:@"[HTTP %ld] ❌ Acc không quản trị page nào trên máy.\n%@",(long)c0,res]]; if (self.selTok.length) gActToken=self.selTok; return; }
-        [self logln:[NSString stringWithFormat:@"⚙️ CẤU HÌNH UID — %lu đối tượng (acc chính + page):",(unsigned long)tg.count]];
+        [self logln:[NSString stringWithFormat:@"⚙️ CẤU HÌNH UID — %lu đối tượng:",(unsigned long)tg.count]];
+        NSInteger srv=self.farmServer;
         for (NSArray *t in tg){
-            NSInteger c=0; NSDictionary *rp=tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":t[0],@"platform":@"facebook"},auth,&c);
-            [self logln:[NSString stringWithFormat:@"• %@ (%@) → [HTTP %ld] success=%@ %@", t[1], t[0], (long)c, farmStr(rp[@"success"]), farmStr(rp[@"message"])]];
+            if (srv!=1 && auth.length){
+                NSInteger c=0; NSDictionary *rp=tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":t[0],@"platform":@"facebook"},auth,&c);
+                [self logln:[NSString stringWithFormat:@"• TĐTT %@ (%@) → %@ %@", t[1], t[0], farmStr(rp[@"success"]), farmStr(rp[@"message"])]];
+            }
+            NSString *nAuth=nvcToken();
+            if (srv!=0 && nAuth.length){
+                NSInteger c2=0; NSDictionary *rp2=nvcCall(@"POST",@"/facebook-accounts",@{@"input":t[0],@"platform":@"facebook"},nAuth,&c2);
+                [self logln:[NSString stringWithFormat:@"• NVC  %@ (%@) → %@ %@", t[1], t[0], farmStr(rp2[@"success"]), farmStr(rp2[@"message"])]];
+            }
             [NSThread sleepForTimeInterval:0.6];
         }
-        [self logln:@"✅ Xong cấu hình UID (acc chính + page đã đăng ký)."];
+        [self logln:@"✅ Xong cấu hình UID."];
         if (self.selTok.length) gActToken=self.selTok;          // tra lai page dang chon (neu co) cho farm
     });
 }
@@ -2209,13 +2371,19 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
             res=fbCall(@"POST",@"me/feed",@{@"link":lnk,@"message":farmJobText(job)},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=@"share";
         } else { note=[NSString stringWithFormat:@"action không hỗ trợ: %@",action]; }
     }
-    [NSThread sleepForTimeInterval:3.0+((double)arc4random_uniform(2000))/1000.0];   // 3-5s roi moi report
+    [NSThread sleepForTimeInterval:3.0+((double)arc4random_uniform(2000))/1000.0];
     id jid=job[@"job_id"]; if (!jid || jid==[NSNull null]) jid=@"";
+    NSString *src=[job[@"_source"] isKindOfClass:[NSString class]]?job[@"_source"]:@"";
     NSInteger rc=0;
-    NSDictionary *rr=tdttCall(@"POST",@"/api/v2/reports",@{ @"field":action, @"isSuccess":@(ok), @"isJobDie":@(ok?NO:die), @"jobId":jid, @"uidId":uid, @"note":note, @"platform":@"facebook" },auth,&rc);
+    if ([src isEqualToString:@"NVC"]){
+        nvcReport(ok, farmStr(jid), uid, action, auth);
+    } else {
+        tdttCall(@"POST",@"/api/v2/reports",@{ @"field":action, @"isSuccess":@(ok), @"isJobDie":@(ok?NO:die), @"jobId":jid, @"uidId":uid, @"note":note, @"platform":@"facebook" },auth,&rc);
+    }
     NSString *why = ok?@"":farmErrReason(res);
     NSString *mark = ok?@"✓":[NSString stringWithFormat:@"✗%ld%@",(long)code, why.length?[@" — " stringByAppendingString:why]:@""];
-    return [NSString stringWithFormat:@"• %@ %@ rp:%@", note, mark, farmStr(rr[@"success"]).length?farmStr(rr[@"success"]):@"?"];
+    NSString *tag=[src isEqualToString:@"NVC"]?@"[NVC]":@"[TĐTT]";
+    return [NSString stringWithFormat:@"%@ %@ %@", tag, note, mark];
 }
 
 // ----- Chay Job (vong farm o background) -----
@@ -2245,9 +2413,10 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         cnt>0?@(cnt).stringValue:@"∞", dval, uStr, (unsigned long)self.farmTypes.count];
     self.logN=0;
     [self showStatus];
+    NSInteger srv=self.farmServer;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
         NSArray *pages=nil;
-        if (rot){                                                       // xoay: (tuy chon) Acc chinh TRUOC + tat ca page — resolve uid tren NEN
+        if (rot){
             NSMutableArray *rl=[NSMutableArray array];
             if (incSelf){ NSString *sU=farmSelfUid(); if (sU.length && gToken.length) [rl addObject:@{@"id":sU,@"name":@"Acc chính",@"access_token":gToken}]; }
             [rl addObjectsFromArray:selfPages];
@@ -2260,40 +2429,66 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
         NSInteger total=cnt>0?cnt:-1; double delaySec=delaySecs;
         NSInteger rounds=0, done=0; NSUInteger pidx=0;
+        BOOL dualFlip=NO;   // cho mode "Ca hai": xen ke TDTT/NVC moi vong
         self.curFarmPage=nil;
         while (!gFarmStop && (total<0 || rounds<total)){
             NSString *tok,*name,*uid;
             if (rot){ NSDictionary *p=pages[pidx%pages.count]; tok=p[@"access_token"]; name=p[@"name"]?:@"?"; uid=farmStr(p[@"id"]);
                 self.curFarmPage=[NSString stringWithFormat:@"%@ (%lu/%lu page)",name,(unsigned long)(pidx%pages.count)+1,(unsigned long)pages.count];
-                dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });   // cap nhat ten + so page dang farm
+                dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
             }
             else { tok=sTok; name=sName; uid=sUid; }
             gActToken=tok;
-            NSInteger gc=0;
-            NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":uid,@"fields":fields,@"platform":@"facebook"},auth,&gc);
-            NSString *code=farmStr(resp[@"code"]); if (!code.length) code=@"?";
-            id arrv=resp[@"data"];                                  // LIVE: data=ARRAY; spec cu: data.jobs -> nhan ca hai
-            NSArray *jobs=[arrv isKindOfClass:[NSArray class]]?arrv:([arrv isKindOfClass:[NSDictionary class]]&&[arrv[@"jobs"] isKindOfClass:[NSArray class]]?arrv[@"jobs"]:nil);
+
+            // Chon server lay job: 0=TDTT, 1=NVC, 2=xen ke
+            BOOL useNvc=(srv==1) || (srv==2 && dualFlip);
+            if (srv==2) dualFlip=!dualFlip;
+            NSString *srvTag=useNvc?@"NVC":@"TĐTT";
+            NSArray *jobs=nil; NSString *noJobMsg=nil;
+
+            if (useNvc){
+                NSString *nAuth=nvcToken();
+                NSString *nStatus=nil;
+                jobs=nvcGetJobs(uid, fields, nAuth, &nStatus);
+                if (!jobs){
+                    if ([nStatus isEqualToString:@"RATE_LIMITED"]){ noJobMsg=@"rate limited"; [self sleepStop:8]; }
+                    else if ([nStatus isEqualToString:@"RECHECK"]){
+                        [self logln:[NSString stringWithFormat:@"[NVC] ⏳ %@ không đủ điều kiện%@", name, rot?@" → page kế":@" · nghỉ 60s"]];
+                        if (rot){ pidx++; [self sleepStop:3]; } else { [self sleepStop:60]; } continue;
+                    }
+                    else noJobMsg=nStatus?:@"?";
+                }
+            } else {
+                NSInteger gc=0;
+                NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":uid,@"fields":fields,@"platform":@"facebook"},auth,&gc);
+                NSString *code=farmStr(resp[@"code"]); if (!code.length) code=@"?";
+                id arrv=resp[@"data"];
+                jobs=[arrv isKindOfClass:[NSArray class]]?arrv:([arrv isKindOfClass:[NSDictionary class]]&&[arrv[@"jobs"] isKindOfClass:[NSArray class]]?arrv[@"jobs"]:nil);
+                if (!jobs.count){
+                    NSString *gmsg=farmStr(resp[@"message"]);
+                    if ([gmsg rangeOfString:@"cấu hình uid"].location!=NSNotFound){
+                        tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":uid,@"platform":@"facebook"},auth,NULL);
+                        [self logln:[NSString stringWithFormat:@"[TĐTT] ⚙️ cấu hình lại UID · %@",name]];
+                        [self sleepStop:3]; continue;
+                    }
+                    if ([gmsg rangeOfString:@"kiểm tra lại"].location!=NSNotFound){
+                        [self logln:[NSString stringWithFormat:@"[TĐTT] ⏳ %@ kiểm tra lại%@", name, rot?@" → page kế":@" · nghỉ 90s"]];
+                        if (rot){ pidx++; [self sleepStop:3]; } else { [self sleepStop:90]; } continue;
+                    }
+                    noJobMsg=code; jobs=nil;
+                }
+            }
+
             if (!jobs.count){
-                NSString *gmsg=farmStr(resp[@"message"]);
-                if ([gmsg rangeOfString:@"cấu hình uid"].location!=NSNotFound){   // NEED_CONFIG -> config lai uid roi thu lai chinh page do
-                    tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":uid,@"platform":@"facebook"},auth,NULL);
-                    [self logln:[NSString stringWithFormat:@"⚙️ cấu hình lại UID · %@ (%@)",name,code]];
-                    [self sleepStop:3]; continue;
-                }
-                if ([gmsg rangeOfString:@"kiểm tra lại"].location!=NSNotFound){   // RECHECK -> acc dang cao lai: xoay page thi nhay page khac, don thi cho 90s
-                    [self logln:[NSString stringWithFormat:@"⏳ %@ đang kiểm tra lại%@", name, rot?@" → page kế":@" · nghỉ 90s"]];
-                    if (rot){ pidx++; [self sleepStop:3]; } else { [self sleepStop:90]; }
-                    continue;
-                }
-                [self logln:[NSString stringWithFormat:@"hết job · %@ (%@)%@", name, code, rot?@" → page kế":@" · nghỉ 12s"]];
+                [self logln:[NSString stringWithFormat:@"[%@] hết job · %@ (%@)%@", srvTag, name, noJobMsg?:@"?", rot?@" → page kế":@" · nghỉ 12s"]];
                 if (rot){ pidx++; [self sleepStop:3]; } else { [self sleepStop:12]; }
                 continue;
             }
             rounds++;
-            [self logln:[NSString stringWithFormat:@"━ Lượt #%ld · %@ · %lu job",(long)rounds,name,(unsigned long)jobs.count]];
+            [self logln:[NSString stringWithFormat:@"━ [%@] Lượt #%ld · %@ · %lu job",srvTag,(long)rounds,name,(unsigned long)jobs.count]];
+            NSString *reportAuth=useNvc?nvcToken():auth;
             for (NSDictionary *job in jobs){ if (gFarmStop) break; if (![job isKindOfClass:[NSDictionary class]]) continue;
-                [self logln:[self runJob:job uid:uid tok:tok auth:auth]]; done++;
+                [self logln:[self runJob:job uid:uid tok:tok auth:reportAuth]]; done++;
                 [self sleepStop:2.5+((double)arc4random_uniform(3500))/1000.0]; }
             if (rot){ pidx++; [self logln:[NSString stringWithFormat:@"🔄 xoay page (%lu/%lu)",(unsigned long)(pidx%pages.count)+1,(unsigned long)pages.count]]; }
             if (!gFarmStop && (total<0 || rounds<total) && delaySec>0){ [self logln:[NSString stringWithFormat:@"⏸ nghỉ %g %@",dval,uStr]]; [self sleepStop:delaySec]; }
@@ -2301,7 +2496,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         gFarmRunning=NO;
         dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
         [self logln:[NSString stringWithFormat:@"✓ XONG %ld job/%ld lượt%@",(long)done,(long)rounds, gFarmStop?@" (Dừng)":@""]];
-        if (total>0 && !gFarmStop)   // chay HET so luot da set (khong phai bam Dung) -> bao
+        if (total>0 && !gFarmStop)
             [self notifyDone:[NSString stringWithFormat:@"Hoàn tất %ld/%ld lượt farm — %ld job.",(long)rounds,(long)total,(long)done]];
     });
 }

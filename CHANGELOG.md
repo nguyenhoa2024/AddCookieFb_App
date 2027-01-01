@@ -1,3 +1,16 @@
+## FarmKit 1.0.4 — 2027-01-01 — Tích hợp NVC (nhiemvucheo.com) Farm Job ✅
+- **NVC API client** (`main.m` PHAN 2.6): `nvcCall()`, `nvcGet()`, `nvcGetJobs()`, `nvcReport()` —
+  normalize job NVC về shape TĐTT (`job_id/action/object_id/link`), gắn `_source=NVC`.
+- **FarmVC UI/UX:** thêm ô NVC token (`nvc_sk_...`), nút chuyển server 3 mode
+  (TĐTT → NVC → Cả hai), token persist NSUserDefaults `nvc_token`.
+- **Farm loop dual-mode** (`doRun`): mode 0=TĐTT only, 1=NVC only, 2=xen kẽ mỗi vòng.
+  Handle NVC stopReasons (RATE_LIMITED→sleep 8s, RECHECK→skip page/wait 60s).
+  Log tag `[NVC]`/`[TĐTT]` mỗi dòng job. Report route theo `_source` (nvcReport hoặc tdttCall).
+- **Config UID dual**: `doConfig` gửi config-uid lên cả TĐTT + NVC tuỳ server mode.
+- **showStatus** hiện trạng thái cả 2 token + server đang chọn. `saveTokOrWarn` validate
+  token theo mode (TĐTT cần Bearer, NVC cần nvc_sk_).
+- Bump `control` 1.0.3 → 1.0.4.
+
 ## FarmKit 1.0.3 — 2026-12-31 — TẤT CẢ màn: 1 design system thẻ đồng bộ, gọn chuẩn ✅
 - **Áp card design system cho CẢ 3 màn** (`main.m`): trước chỉ Farm Job có thẻ, giờ màn chính (`VC`) và
   **Quản lý Page** (`PageVC`) cũng gom thành thẻ trắng bo góc + viền `pHair` + tiêu đề mục `pMuted` in đậm.

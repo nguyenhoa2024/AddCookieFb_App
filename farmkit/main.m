@@ -277,6 +277,35 @@ static NSString *fbCall(NSString *method, NSString *path, NSDictionary *params, 
     return out;
 }
 
+static NSString *fbCallTok(NSString *method, NSString *path, NSDictionary *params, NSString *tok, NSInteger *statusOut){
+    NSString *urlStr=[@"https://b-graph.facebook.com/" stringByAppendingString:path];
+    NSString *body=nil;
+    if (params.count){
+        NSMutableArray *q=[NSMutableArray array];
+        for (NSString *k in params) [q addObject:[NSString stringWithFormat:@"%@=%@", k, urlenc([params[k] description])]];
+        NSString *qs=[q componentsJoinedByString:@"&"];
+        if ([method isEqualToString:@"GET"]) urlStr=[urlStr stringByAppendingFormat:([path rangeOfString:@"?"].location!=NSNotFound?@"&%@":@"?%@"), qs];
+        else body=qs;
+    }
+    NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlStr]];
+    req.HTTPMethod=method; req.timeoutInterval=30;
+    [req setValue:[NSString stringWithFormat:@"OAuth %@", tok] forHTTPHeaderField:@"Authorization"];
+    [req setValue:fbUA() forHTTPHeaderField:@"User-Agent"];
+    if (body){ [req setValue:@"application/x-www-form-urlencoded" forHTTPHeaderField:@"Content-Type"]; req.HTTPBody=[body dataUsingEncoding:NSUTF8StringEncoding]; }
+    dispatch_semaphore_t sem=dispatch_semaphore_create(0);
+    __block NSString *out=@""; __block NSInteger code=0;
+    NSURLSessionDataTask *t=[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data,NSURLResponse *resp,NSError *err){
+        if ([resp isKindOfClass:[NSHTTPURLResponse class]]) code=((NSHTTPURLResponse*)resp).statusCode;
+        if (err){ out=[NSString stringWithFormat:@"ERR: %@",err.localizedDescription]; code=-1; }
+        else out=[[NSString alloc] initWithData:(data?:[NSData data]) encoding:NSUTF8StringEncoding] ?: @"(binary)";
+        dispatch_semaphore_signal(sem);
+    }];
+    [t resume];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW,(int64_t)35*NSEC_PER_SEC));
+    if (statusOut) *statusOut=code;
+    return out;
+}
+
 // Regex: tra capture group 1 cua match dau tien (nil neu khong khop).
 static NSString *firstGroup(NSString *s, NSString *pat){
     if (!s.length) return nil;
@@ -2435,30 +2464,29 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     NSString *action=farmStr(job[@"action"]); NSString *base=farmBaseAction(action);
     static NSDictionary *RMAP; static dispatch_once_t ro; dispatch_once(&ro,^{ RMAP=@{@"love":@"LOVE",@"care":@"CARE",@"haha":@"HAHA",@"wow":@"WOW",@"sad":@"SAD",@"angry":@"ANGRY"}; });
     BOOL ok=NO, die=NO; NSString *note=@"", *res=@""; NSInteger code=0;
-    gActToken=tok;
     if ([base isEqualToString:@"follow"]){
         NSString *tgt=farmFollowTarget(job);
         if (!tgt.length){ die=YES; note=@"không có target follow"; }
-        else { res=fbCall(@"POST",[NSString stringWithFormat:@"%@/subscribers",tgt],@{@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"follow %@",tgt]; }
+        else { res=fbCallTok(@"POST",[NSString stringWithFormat:@"%@/subscribers",tgt],@{@"format":@"json"},tok,&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"follow %@",tgt]; }
     } else {
         NSString *obj=farmJobObject(job);
         if (!obj.length){ die=YES; note=@"không có object_id"; }
         else if ([base isEqualToString:@"commentfb"]||[base isEqualToString:@"comment"]){
             NSString *txt=farmJobText(job);
-            if (farmTextIsCasino(txt)){                    // data casino/co bac -> KHONG cmt, bao job die
+            if (farmTextIsCasino(txt)){
                 ok=NO; die=YES; note=[NSString stringWithFormat:@"⛔ bỏ qua (nghi casino/cờ bạc): %@", txt.length>40?[[txt substringToIndex:40] stringByAppendingString:@"…"]:txt];
             } else {
-                res=fbCall(@"POST",[NSString stringWithFormat:@"%@/comments",obj],@{@"message":txt,@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"cmt %@",obj];
+                res=fbCallTok(@"POST",[NSString stringWithFormat:@"%@/comments",obj],@{@"message":txt,@"format":@"json"},tok,&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"cmt %@",obj];
             }
         } else if ([base isEqualToString:@"like"]){
-            res=fbCall(@"POST",[NSString stringWithFormat:@"%@/likes",obj],@{@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"like %@",obj];
+            res=fbCallTok(@"POST",[NSString stringWithFormat:@"%@/likes",obj],@{@"format":@"json"},tok,&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"like %@",obj];
         } else if (RMAP[base]){
-            NSString *TY=RMAP[base];                         // chi 5 type nay set duoc qua REST (/reactions); CARE -> #200, can GUI
+            NSString *TY=RMAP[base];
             if ([TY isEqualToString:@"CARE"]){ note=[NSString stringWithFormat:@"care %@ (REST #200 - cần GUI)",obj]; }
-            else { res=fbCall(@"POST",[NSString stringWithFormat:@"%@/reactions",obj],@{@"type":TY,@"format":@"json"},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"%@ %@",base,obj]; }
+            else { res=fbCallTok(@"POST",[NSString stringWithFormat:@"%@/reactions",obj],@{@"type":TY,@"format":@"json"},tok,&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"%@ %@",base,obj]; }
         } else if ([base isEqualToString:@"share"]){
             NSString *lnk=([job[@"full_link"] isKindOfClass:[NSString class]]&&[job[@"full_link"] length])?job[@"full_link"]:obj;
-            res=fbCall(@"POST",@"me/feed",@{@"link":lnk,@"message":farmJobText(job)},&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=@"share";
+            res=fbCallTok(@"POST",@"me/feed",@{@"link":lnk,@"message":farmJobText(job)},tok,&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=@"share";
         } else { note=[NSString stringWithFormat:@"action không hỗ trợ: %@",action]; }
     }
     [NSThread sleepForTimeInterval:3.0+((double)arc4random_uniform(2000))/1000.0];
@@ -2528,44 +2556,52 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
 
             if (rot){
                 rounds++;
-                [self logln:[NSString stringWithFormat:@"━━ [%@] Lượt #%ld · %lu page đồng loạt",srvTag,(long)rounds,(unsigned long)pages.count]];
-                for (NSUInteger pi=0; pi<pages.count && !gFarmStop; pi++){
-                    NSDictionary *p=pages[pi]; NSString *tok=p[@"access_token"], *name=p[@"name"]?:@"?", *uid=farmStr(p[@"id"]);
-                    self.curFarmPage=[NSString stringWithFormat:@"%@ (%lu/%lu)",name,(unsigned long)pi+1,(unsigned long)pages.count];
-                    dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
-                    gActToken=tok;
-                    NSArray *jobs=nil; NSString *noJobMsg=nil;
-                    if (useNvc){
-                        NSString *nAuth=nvcToken(); NSString *nStatus=nil;
-                        jobs=nvcGetJobs(uid, fields, nAuth, &nStatus);
-                        if (!jobs){
-                            if ([nStatus isEqualToString:@"RATE_LIMITED"]){ [self logln:[NSString stringWithFormat:@"[NVC] ⚠️ %@ rate limited",name]]; [self sleepStop:8]; }
-                            else if ([nStatus isEqualToString:@"RECHECK"]){ [self logln:[NSString stringWithFormat:@"[NVC] ⏳ %@ không đủ ĐK → bỏ qua",name]]; }
-                            else { noJobMsg=nStatus?:@"?"; }
-                        }
-                    } else {
-                        NSInteger gc=0;
-                        NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":uid,@"fields":fields,@"platform":@"facebook"},auth,&gc);
-                        NSString *code=farmStr(resp[@"code"]); if (!code.length) code=@"?";
-                        id arrv=resp[@"data"];
-                        jobs=[arrv isKindOfClass:[NSArray class]]?arrv:([arrv isKindOfClass:[NSDictionary class]]&&[arrv[@"jobs"] isKindOfClass:[NSArray class]]?arrv[@"jobs"]:nil);
-                        if (!jobs.count){
-                            NSString *gmsg=farmStr(resp[@"message"]);
-                            if ([gmsg rangeOfString:@"cấu hình uid"].location!=NSNotFound){
-                                tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":uid,@"platform":@"facebook"},auth,NULL);
-                                [self logln:[NSString stringWithFormat:@"[TĐTT] ⚙️ cấu hình lại UID · %@",name]]; [self sleepStop:2]; continue;
+                [self logln:[NSString stringWithFormat:@"━━ [%@] Lượt #%ld · %lu page SONG SONG",srvTag,(long)rounds,(unsigned long)pages.count]];
+                dispatch_group_t grp=dispatch_group_create();
+                __block NSInteger pageDone=0; NSLock *pdLock=[NSLock new];
+                for (NSUInteger pi=0; pi<pages.count; pi++){
+                    NSDictionary *p=pages[pi];
+                    NSString *pTok=p[@"access_token"], *pName=p[@"name"]?:@"?", *pUid=farmStr(p[@"id"]);
+                    dispatch_group_async(grp, dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
+                        if (gFarmStop) return;
+                        NSString *tag=[NSString stringWithFormat:@"[%@·%@]",srvTag,pName];
+                        NSArray *pJobs=nil; NSString *noMsg=nil;
+                        if (useNvc){
+                            NSString *nAuth=nvcToken(); NSString *nSt=nil;
+                            pJobs=nvcGetJobs(pUid, fields, nAuth, &nSt);
+                            if (!pJobs){
+                                if ([nSt isEqualToString:@"RATE_LIMITED"]){ [self logln:[NSString stringWithFormat:@"%@ ⚠️ rate limited",tag]]; }
+                                else if ([nSt isEqualToString:@"RECHECK"]){ [self logln:[NSString stringWithFormat:@"%@ ⏳ không đủ ĐK",tag]]; }
+                                else noMsg=nSt?:@"?";
                             }
-                            if ([gmsg rangeOfString:@"kiểm tra lại"].location!=NSNotFound){ [self logln:[NSString stringWithFormat:@"[TĐTT] ⏳ %@ kiểm tra lại → bỏ qua",name]]; }
-                            else { noJobMsg=code; jobs=nil; }
+                        } else {
+                            NSInteger gc=0;
+                            NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":pUid,@"fields":fields,@"platform":@"facebook"},auth,&gc);
+                            NSString *rc=farmStr(resp[@"code"]); if (!rc.length) rc=@"?";
+                            id arrv=resp[@"data"];
+                            pJobs=[arrv isKindOfClass:[NSArray class]]?arrv:([arrv isKindOfClass:[NSDictionary class]]&&[arrv[@"jobs"] isKindOfClass:[NSArray class]]?arrv[@"jobs"]:nil);
+                            if (!pJobs.count){
+                                NSString *gmsg=farmStr(resp[@"message"]);
+                                if ([gmsg rangeOfString:@"cấu hình uid"].location!=NSNotFound){
+                                    tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":pUid,@"platform":@"facebook"},auth,NULL);
+                                    [self logln:[NSString stringWithFormat:@"%@ ⚙️ cấu hình lại UID",tag]];
+                                } else if ([gmsg rangeOfString:@"kiểm tra lại"].location!=NSNotFound){
+                                    [self logln:[NSString stringWithFormat:@"%@ ⏳ kiểm tra lại",tag]];
+                                } else { noMsg=rc; pJobs=nil; }
+                            }
                         }
-                    }
-                    if (!jobs.count){ [self logln:[NSString stringWithFormat:@"  [%@] %@ · hết job (%@)",srvTag,name,noJobMsg?:@"skip"]]; [self sleepStop:1]; continue; }
-                    [self logln:[NSString stringWithFormat:@"  [%@] %@ · %lu job",srvTag,name,(unsigned long)jobs.count]];
-                    NSString *reportAuth=useNvc?nvcToken():auth;
-                    for (NSDictionary *job in jobs){ if (gFarmStop) break; if (![job isKindOfClass:[NSDictionary class]]) continue;
-                        [self logln:[self runJob:job uid:uid tok:tok auth:reportAuth]]; done++;
-                        [self sleepStop:2.5+((double)arc4random_uniform(3500))/1000.0]; }
+                        if (!pJobs.count){ [self logln:[NSString stringWithFormat:@"%@ hết job (%@)",tag,noMsg?:@"skip"]]; return; }
+                        [self logln:[NSString stringWithFormat:@"%@ %lu job — bắt đầu",tag,(unsigned long)pJobs.count]];
+                        NSString *rAuth=useNvc?nvcToken():auth;
+                        for (NSDictionary *j in pJobs){ if (gFarmStop) break; if (![j isKindOfClass:[NSDictionary class]]) continue;
+                            [self logln:[self runJob:j uid:pUid tok:pTok auth:rAuth]];
+                            [pdLock lock]; pageDone++; [pdLock unlock];
+                            [self sleepStop:2.5+((double)arc4random_uniform(3500))/1000.0]; }
+                        [self logln:[NSString stringWithFormat:@"%@ ✓ xong",tag]];
+                    });
                 }
+                dispatch_group_wait(grp, DISPATCH_TIME_FOREVER);
+                done+=pageDone;
                 self.curFarmPage=nil;
                 dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
             } else {

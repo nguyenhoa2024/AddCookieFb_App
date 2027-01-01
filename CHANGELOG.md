@@ -1,3 +1,12 @@
+## FarmKit 1.0.9 — 2027-01-01 — Farm SONG SONG tất cả page (dispatch_group) ✅
+- **Parallel farm**: mỗi page chạy luồng riêng (`dispatch_group_async`), lấy job + chạy song song
+  thật sự — không đợi page trước xong mới chạy page sau. 7 page chạy cùng lúc.
+- **Thread-safe**: thêm `fbCallTok()` truyền token trực tiếp (không dùng `gActToken` global),
+  `runJob` dùng `fbCallTok` thay `fbCall` → an toàn chạy song song. Counter `pageDone` dùng NSLock.
+- Log tag mỗi page `[SRV·PageName]` để phân biệt luồng nào. `dispatch_group_wait` đợi tất cả
+  page xong rồi mới delay sang lượt kế.
+- Bump `control` 1.0.8 → 1.0.9.
+
 ## FarmKit 1.0.8 — 2027-01-01 — Farm job đồng loạt TẤT CẢ page 1 lượt ✅
 - **Farm đồng loạt**: bật "Đồng loạt" → Chạy Job = 1 lượt farm **TẤT CẢ page** (lần lượt lấy job +
   chạy cho từng page), không còn xoay 1 page/lượt. Log rõ `━━ Lượt #N · X page đồng loạt`.

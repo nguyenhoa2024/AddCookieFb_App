@@ -16,6 +16,7 @@
 #import <stdlib.h>
 #import <AVFoundation/AVFoundation.h>
 #import <UserNotifications/UserNotifications.h>
+#import <BackgroundTasks/BackgroundTasks.h>
 
 // ============================================================================
 // PHAN 1: TRICH cookie|token (copy tu FBTokenReader - da test tren 6.32)
@@ -868,6 +869,7 @@ static BOOL nvcReport(BOOL ok, NSDictionary *job, NSString *uid, NSString *auth)
 
 // co de FarmVC (nut Dung) ngat vong farm dang chay o background.
 static volatile BOOL gFarmStop=NO, gFarmRunning=NO;
+static UIBackgroundTaskIdentifier gBgTaskId=UIBackgroundTaskInvalid;
 
 // ============================================================================
 // PHAN 3: HTTP server 127.0.0.1:9090 (JSON) + audio keepalive (port RIENG, tranh dung 46980 cua tweak cu)
@@ -2839,6 +2841,15 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
 }
 @end
 
+static NSString *const kBGFarmTaskId=@"com.hoaqn.fbfarmkit.farmjob";
+static void scheduleBGFarmTask(void){
+    BGProcessingTaskRequest *req=[[BGProcessingTaskRequest alloc] initWithIdentifier:kBGFarmTaskId];
+    req.requiresNetworkConnectivity=YES;
+    req.earliestBeginDate=[NSDate dateWithTimeIntervalSinceNow:5*60];
+    NSError *e=nil;
+    [[BGTaskScheduler sharedScheduler] submitTaskRequest:req error:&e];
+    if (e) NSLog(@"[BG] schedule fail: %@",e);
+}
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property(nonatomic,strong) UIWindow *window;
 @end
@@ -2849,9 +2860,38 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     [self.window makeKeyAndVisible];
     startKeepAlive();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{ serverLoop(); });
+    [[BGTaskScheduler sharedScheduler] registerForTaskWithIdentifier:kBGFarmTaskId usingQueue:nil launchHandler:^(BGTask *task){
+        [self handleBGFarmTask:(BGProcessingTask *)task];
+    }];
+    scheduleBGFarmTask();
     return YES;
 }
-- (void)applicationDidBecomeActive:(UIApplication *)a{ keepAliveResume(); }
+- (void)handleBGFarmTask:(BGProcessingTask *)task{
+    scheduleBGFarmTask();
+    task.expirationHandler=^{ [task setTaskCompletedWithSuccess:NO]; };
+    keepAliveResume();
+    if (!gFarmRunning){
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{ serverLoop(); });
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(25*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        [task setTaskCompletedWithSuccess:YES];
+    });
+}
+- (void)applicationDidEnterBackground:(UIApplication *)a{
+    keepAliveResume();
+    if (gBgTaskId!=UIBackgroundTaskInvalid) [a endBackgroundTask:gBgTaskId];
+    gBgTaskId=[a beginBackgroundTaskWithName:@"FarmKeepAlive" expirationHandler:^{
+        [a endBackgroundTask:gBgTaskId]; gBgTaskId=UIBackgroundTaskInvalid;
+    }];
+    scheduleBGFarmTask();
+}
+- (void)applicationDidBecomeActive:(UIApplication *)a{
+    keepAliveResume();
+    if (gBgTaskId!=UIBackgroundTaskInvalid){ [a endBackgroundTask:gBgTaskId]; gBgTaskId=UIBackgroundTaskInvalid; }
+}
+- (void)applicationWillTerminate:(UIApplication *)a{
+    scheduleBGFarmTask();
+}
 @end
 int main(int argc,char*argv[]){
     @autoreleasepool{ return UIApplicationMain(argc,argv,nil,NSStringFromClass([AppDelegate class])); }

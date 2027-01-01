@@ -1,3 +1,15 @@
+## FarmKit 1.0.16 — 2027-01-02 — Chạy ngầm: background task + entitlements + BGTaskScheduler ✅
+- **Silent Audio keepalive** (đã có từ trước): giữ app sống khi về background.
+- **beginBackgroundTask**: khi app về background, request thêm thời gian chạy từ iOS — farm/server
+  tiếp tục hoạt động. Tự cleanup khi app trở lại foreground.
+- **BGTaskScheduler**: đăng ký `com.hoaqn.fbfarmkit.farmjob` — nếu app bị kill, iOS tự relaunch
+  sau ~5 phút để resume keepAlive + server loop. Schedule lại mỗi lần chạy/về background/terminate.
+- **Entitlements TrollStore**: thêm `com.apple.multitasking.unlimitedAssertions` +
+  `com.apple.private.backgroundtaskassertions` — cho phép chạy nền không giới hạn thời gian.
+- **Info.plist**: thêm `fetch` + `processing` background modes + `BGTaskSchedulerPermittedIdentifiers`.
+- **Makefile**: link thêm framework `BackgroundTasks`.
+- Bump `control` 1.0.15 → 1.0.16.
+
 ## FarmKit 1.0.15 — 2027-01-01 — Fix NVC báo xong không nhảy xu: batch mode + response check ✅
 - **Root cause**: NVC trả `batchRequired:true` → tất cả job hoàn thành PHẢI gửi 1 lần POST /jobs/complete.
   Trước gửi từng item → NVC trả 422 BATCH_INCOMPLETE → ta pass NULL cho response code → im lặng fail.

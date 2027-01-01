@@ -1,3 +1,11 @@
+## FarmKit 1.0.11 — 2027-01-01 — Fix NVC report 400: truyền đúng field theo category ✅
+- **Fix `nvcReport`**: nhận job dict gốc thay vì field rời → lấy đúng `_nvc_cat`, `_nvc_react`,
+  `_nvc_cpos` từ job NVC trả về.
+- **Fix `review` category**: trước report gửi `reaction: "LIKE"` (sai) → giờ gửi `commentPos` đúng
+  theo NVC docs (review cần commentPos, không cần reaction).
+- **Fix `commentPos` hardcode 0**: giờ dùng giá trị thật từ NVC job (`_nvc_cpos`) thay vì luôn gửi 0.
+- Bump `control` 1.0.10 → 1.0.11.
+
 ## FarmKit 1.0.10 — 2027-01-01 — Fix mất job: NVC action mapping + farmRespOK + join handler ✅
 - **Fix NVC normalization**: category `join`→action `follow`, `review`→`like` (trước rơi vào
   "action không hỗ trợ" → skip toàn bộ job join/review).

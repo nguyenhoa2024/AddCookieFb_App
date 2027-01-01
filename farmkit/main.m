@@ -823,14 +823,18 @@ static NSArray *nvcGetJobs(NSString *uid, NSString *fields, NSString *auth, NSSt
     if (outStatus) *outStatus=@"ERROR"; return nil;
 }
 
-// NVC report: complete (success) hoac skip (fail)
-static void nvcReport(BOOL ok, NSString *jobId, NSString *uid, NSString *action, NSString *auth){
+// NVC report: complete (success) hoac skip (fail). Nhan job dict de lay _nvc_cat/_nvc_react/_nvc_cpos.
+static void nvcReport(BOOL ok, NSDictionary *job, NSString *uid, NSString *auth){
+    NSString *jobId=farmStr(job[@"_nvc_job"]); if (!jobId.length) jobId=farmStr(job[@"job_id"]);
     if (ok){
         NSMutableDictionary *item=[@{@"uid":uid, @"job":jobId} mutableCopy];
-        NSString *base=farmBaseAction(action);
-        NSSet *REACT=[NSSet setWithArray:@[@"like",@"love",@"care",@"haha",@"wow",@"sad",@"angry"]];
-        if ([REACT containsObject:base]) item[@"reaction"]=[base uppercaseString];
-        if ([base isEqualToString:@"commentfb"]||[base isEqualToString:@"comment"]) item[@"commentPos"]=@0;
+        NSString *cat=farmStr(job[@"_nvc_cat"]);
+        if ([cat isEqualToString:@"reaction"]){
+            NSString *r=farmStr(job[@"_nvc_react"]);
+            item[@"reaction"]=(r.length?[r uppercaseString]:@"LIKE");
+        } else if ([cat isEqualToString:@"comment"]||[cat isEqualToString:@"review"]){
+            item[@"commentPos"]=job[@"_nvc_cpos"]?:@0;
+        }
         nvcCall(@"POST",@"/jobs/complete",@{@"items":@[item]},auth,NULL);
     } else {
         nvcCall(@"POST",@"/jobs/skip",@{@"uid":uid,@"job":jobId},auth,NULL);
@@ -2503,7 +2507,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     NSString *src=[job[@"_source"] isKindOfClass:[NSString class]]?job[@"_source"]:@"";
     NSInteger rc=0;
     if ([src isEqualToString:@"NVC"]){
-        nvcReport(ok, farmStr(jid), uid, action, auth);
+        nvcReport(ok, job, uid, auth);
     } else {
         tdttCall(@"POST",@"/api/v2/reports",@{ @"field":action, @"isSuccess":@(ok), @"isJobDie":@(ok?NO:die), @"jobId":jid, @"uidId":uid, @"note":note, @"platform":@"facebook" },auth,&rc);
     }

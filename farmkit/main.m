@@ -1979,7 +1979,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
 - (void)dismissKb{ [self.view endEditing:YES]; }
 - (void)toggleUnit{ self.delayMin=!self.delayMin; [self.unitBtn setTitle:(self.delayMin?@"Phút ⇄":@"Giây ⇄") forState:0]; [self toast:self.delayMin?@"Delay tính theo PHÚT":@"Delay tính theo GIÂY"]; }
 - (void)applyRotUI{   // nhan + mau nut Xoay theo trang thai (tat / Acc+Page / chi Page)
-    NSString *t=!self.rotatePages?@"Xoay: TẮT":(self.rotIncludeSelf?@"Xoay: Acc+Page":@"Xoay: Chỉ Page");
+    NSString *t=!self.rotatePages?@"Đồng loạt: TẮT":(self.rotIncludeSelf?@"Đồng loạt: Acc+Page":@"Đồng loạt: Chỉ Page");
     [self.rotBtn setTitle:t forState:0];
     self.rotBtn.backgroundColor=self.rotatePages?pAccent():pSlate();
 }
@@ -1988,13 +1988,13 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     else if (!self.rotIncludeSelf){ self.rotIncludeSelf=YES; }
     else { self.rotatePages=NO; self.rotIncludeSelf=NO; }
     [self applyRotUI];
-    [self toast:!self.rotatePages?@"Tắt xoay — chỉ farm đối tượng đang chọn":(self.rotIncludeSelf?@"Xoay Acc chính + TẤT CẢ page":@"Xoay CHỈ tất cả Page")];
+    [self toast:!self.rotatePages?@"Tắt đồng loạt — chỉ farm đối tượng đang chọn":(self.rotIncludeSelf?@"Đồng loạt Acc + TẤT CẢ page":@"Đồng loạt CHỈ tất cả Page")];
     [self showStatus];
 }
 - (void)setRotateAll:(BOOL)withSelf{                    // tu picker: bat xoay (co/khong gom acc chinh)
     self.rotatePages=YES; self.rotIncludeSelf=withSelf;
     [self applyRotUI]; [self showStatus];
-    [self toast:withSelf?@"✅ Xoay Acc chính + TẤT CẢ page":@"✅ Xoay CHỈ tất cả Page (không gồm acc)"];
+    [self toast:withSelf?@"✅ Đồng loạt Acc + TẤT CẢ page":@"✅ Đồng loạt CHỈ tất cả Page"];
 }
 - (void)nvcTokChanged{ setNvcToken([self trim:self.nvcTokF.text]); }
 - (NSString *)srvLabel{
@@ -2231,7 +2231,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     NSString *tk=tdttToken(), *nk=nvcToken();
     NSString *pg;
     if (gFarmRunning && self.curFarmPage.length) pg=[NSString stringWithFormat:@"🔄 %@",self.curFarmPage];
-    else if (self.rotatePages) pg=[NSString stringWithFormat:@"🔄 xoay %@%lu page",self.rotIncludeSelf?@"Acc + ":@"",(unsigned long)self.pages.count];
+    else if (self.rotatePages) pg=[NSString stringWithFormat:@"🔄 đồng loạt %@%lu page",self.rotIncludeSelf?@"Acc + ":@"",(unsigned long)self.pages.count];
     else pg=self.selTok.length?[NSString stringWithFormat:@"🟢 %@ (id=%@)",self.selName,self.selId]:@"⚪️ chưa chọn";
     NSArray *srvN=@[@"TĐTT",@"NVC",@"Cả hai"];
     NSString *plain=[NSString stringWithFormat:@"TĐTT: %@  ·  NVC: %@  ·  %@\n%@  ·  %@",
@@ -2499,7 +2499,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     NSString *fields=[self currentFields];
     [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:(UNAuthorizationOptionAlert|UNAuthorizationOptionSound) completionHandler:^(BOOL g, NSError *e){}];
     self.out.text=[NSString stringWithFormat:@"🚜 FARM %@ · lượt %@ · delay %g %@ · %lu loại",
-        rot?(incSelf?@"(xoay Acc + page)":@"(xoay tất cả page)"):[@": " stringByAppendingString:sName],
+        rot?(incSelf?@"(đồng loạt Acc + page)":@"(đồng loạt tất cả page)"):[@": " stringByAppendingString:sName],
         cnt>0?@(cnt).stringValue:@"∞", dval, uStr, (unsigned long)self.farmTypes.count];
     self.logN=0;
     [self showStatus];
@@ -2511,76 +2511,99 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
             if (incSelf){ NSString *sU=farmSelfUid(); if (sU.length && gToken.length) [rl addObject:@{@"id":sU,@"name":@"Acc chính",@"access_token":gToken}]; }
             [rl addObjectsFromArray:selfPages];
             pages=[rl copy];
-            if (pages.count==0){ dispatch_async(dispatch_get_main_queue(), ^{ [self toast:@"❌ Không nạp được Acc/Page để xoay"]; }); return; }
+            if (pages.count==0){ dispatch_async(dispatch_get_main_queue(), ^{ [self toast:@"❌ Không nạp được Page để farm đồng loạt"]; }); return; }
         }
         NSString *sUid=raw;
         if (!rot && [raw rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound){ NSString *r=resolveObject(raw); if (r.length) sUid=r; }
         gFarmStop=NO; gFarmRunning=YES;
         dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
         NSInteger total=cnt>0?cnt:-1; double delaySec=delaySecs;
-        NSInteger rounds=0, done=0; NSUInteger pidx=0;
-        BOOL dualFlip=NO;   // cho mode "Ca hai": xen ke TDTT/NVC moi vong
+        NSInteger rounds=0, done=0;
+        BOOL dualFlip=NO;
         self.curFarmPage=nil;
         while (!gFarmStop && (total<0 || rounds<total)){
-            NSString *tok,*name,*uid;
-            if (rot){ NSDictionary *p=pages[pidx%pages.count]; tok=p[@"access_token"]; name=p[@"name"]?:@"?"; uid=farmStr(p[@"id"]);
-                self.curFarmPage=[NSString stringWithFormat:@"%@ (%lu/%lu page)",name,(unsigned long)(pidx%pages.count)+1,(unsigned long)pages.count];
-                dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
-            }
-            else { tok=sTok; name=sName; uid=sUid; }
-            gActToken=tok;
-
-            // Chon server lay job: 0=TDTT, 1=NVC, 2=xen ke
             BOOL useNvc=(srv==1) || (srv==2 && dualFlip);
             if (srv==2) dualFlip=!dualFlip;
             NSString *srvTag=useNvc?@"NVC":@"TĐTT";
-            NSArray *jobs=nil; NSString *noJobMsg=nil;
 
-            if (useNvc){
-                NSString *nAuth=nvcToken();
-                NSString *nStatus=nil;
-                jobs=nvcGetJobs(uid, fields, nAuth, &nStatus);
-                if (!jobs){
-                    if ([nStatus isEqualToString:@"RATE_LIMITED"]){ noJobMsg=@"rate limited"; [self sleepStop:8]; }
-                    else if ([nStatus isEqualToString:@"RECHECK"]){
-                        [self logln:[NSString stringWithFormat:@"[NVC] ⏳ %@ không đủ điều kiện%@", name, rot?@" → page kế":@" · nghỉ 60s"]];
-                        if (rot){ pidx++; [self sleepStop:3]; } else { [self sleepStop:60]; } continue;
+            if (rot){
+                rounds++;
+                [self logln:[NSString stringWithFormat:@"━━ [%@] Lượt #%ld · %lu page đồng loạt",srvTag,(long)rounds,(unsigned long)pages.count]];
+                for (NSUInteger pi=0; pi<pages.count && !gFarmStop; pi++){
+                    NSDictionary *p=pages[pi]; NSString *tok=p[@"access_token"], *name=p[@"name"]?:@"?", *uid=farmStr(p[@"id"]);
+                    self.curFarmPage=[NSString stringWithFormat:@"%@ (%lu/%lu)",name,(unsigned long)pi+1,(unsigned long)pages.count];
+                    dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
+                    gActToken=tok;
+                    NSArray *jobs=nil; NSString *noJobMsg=nil;
+                    if (useNvc){
+                        NSString *nAuth=nvcToken(); NSString *nStatus=nil;
+                        jobs=nvcGetJobs(uid, fields, nAuth, &nStatus);
+                        if (!jobs){
+                            if ([nStatus isEqualToString:@"RATE_LIMITED"]){ [self logln:[NSString stringWithFormat:@"[NVC] ⚠️ %@ rate limited",name]]; [self sleepStop:8]; }
+                            else if ([nStatus isEqualToString:@"RECHECK"]){ [self logln:[NSString stringWithFormat:@"[NVC] ⏳ %@ không đủ ĐK → bỏ qua",name]]; }
+                            else { noJobMsg=nStatus?:@"?"; }
+                        }
+                    } else {
+                        NSInteger gc=0;
+                        NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":uid,@"fields":fields,@"platform":@"facebook"},auth,&gc);
+                        NSString *code=farmStr(resp[@"code"]); if (!code.length) code=@"?";
+                        id arrv=resp[@"data"];
+                        jobs=[arrv isKindOfClass:[NSArray class]]?arrv:([arrv isKindOfClass:[NSDictionary class]]&&[arrv[@"jobs"] isKindOfClass:[NSArray class]]?arrv[@"jobs"]:nil);
+                        if (!jobs.count){
+                            NSString *gmsg=farmStr(resp[@"message"]);
+                            if ([gmsg rangeOfString:@"cấu hình uid"].location!=NSNotFound){
+                                tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":uid,@"platform":@"facebook"},auth,NULL);
+                                [self logln:[NSString stringWithFormat:@"[TĐTT] ⚙️ cấu hình lại UID · %@",name]]; [self sleepStop:2]; continue;
+                            }
+                            if ([gmsg rangeOfString:@"kiểm tra lại"].location!=NSNotFound){ [self logln:[NSString stringWithFormat:@"[TĐTT] ⏳ %@ kiểm tra lại → bỏ qua",name]]; }
+                            else { noJobMsg=code; jobs=nil; }
+                        }
                     }
-                    else noJobMsg=nStatus?:@"?";
+                    if (!jobs.count){ [self logln:[NSString stringWithFormat:@"  [%@] %@ · hết job (%@)",srvTag,name,noJobMsg?:@"skip"]]; [self sleepStop:1]; continue; }
+                    [self logln:[NSString stringWithFormat:@"  [%@] %@ · %lu job",srvTag,name,(unsigned long)jobs.count]];
+                    NSString *reportAuth=useNvc?nvcToken():auth;
+                    for (NSDictionary *job in jobs){ if (gFarmStop) break; if (![job isKindOfClass:[NSDictionary class]]) continue;
+                        [self logln:[self runJob:job uid:uid tok:tok auth:reportAuth]]; done++;
+                        [self sleepStop:2.5+((double)arc4random_uniform(3500))/1000.0]; }
                 }
+                self.curFarmPage=nil;
+                dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
             } else {
-                NSInteger gc=0;
-                NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":uid,@"fields":fields,@"platform":@"facebook"},auth,&gc);
-                NSString *code=farmStr(resp[@"code"]); if (!code.length) code=@"?";
-                id arrv=resp[@"data"];
-                jobs=[arrv isKindOfClass:[NSArray class]]?arrv:([arrv isKindOfClass:[NSDictionary class]]&&[arrv[@"jobs"] isKindOfClass:[NSArray class]]?arrv[@"jobs"]:nil);
-                if (!jobs.count){
-                    NSString *gmsg=farmStr(resp[@"message"]);
-                    if ([gmsg rangeOfString:@"cấu hình uid"].location!=NSNotFound){
-                        tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":uid,@"platform":@"facebook"},auth,NULL);
-                        [self logln:[NSString stringWithFormat:@"[TĐTT] ⚙️ cấu hình lại UID · %@",name]];
-                        [self sleepStop:3]; continue;
+                NSString *tok=sTok, *name=sName, *uid=sUid;
+                gActToken=tok;
+                NSArray *jobs=nil; NSString *noJobMsg=nil;
+                if (useNvc){
+                    NSString *nAuth=nvcToken(); NSString *nStatus=nil;
+                    jobs=nvcGetJobs(uid, fields, nAuth, &nStatus);
+                    if (!jobs){
+                        if ([nStatus isEqualToString:@"RATE_LIMITED"]){ noJobMsg=@"rate limited"; [self sleepStop:8]; }
+                        else if ([nStatus isEqualToString:@"RECHECK"]){ [self logln:[NSString stringWithFormat:@"[NVC] ⏳ %@ không đủ ĐK · nghỉ 60s",name]]; [self sleepStop:60]; continue; }
+                        else noJobMsg=nStatus?:@"?";
                     }
-                    if ([gmsg rangeOfString:@"kiểm tra lại"].location!=NSNotFound){
-                        [self logln:[NSString stringWithFormat:@"[TĐTT] ⏳ %@ kiểm tra lại%@", name, rot?@" → page kế":@" · nghỉ 90s"]];
-                        if (rot){ pidx++; [self sleepStop:3]; } else { [self sleepStop:90]; } continue;
+                } else {
+                    NSInteger gc=0;
+                    NSDictionary *resp=tdttCall(@"POST",@"/api/v2/get-jobs",@{@"uidId":uid,@"fields":fields,@"platform":@"facebook"},auth,&gc);
+                    NSString *code=farmStr(resp[@"code"]); if (!code.length) code=@"?";
+                    id arrv=resp[@"data"];
+                    jobs=[arrv isKindOfClass:[NSArray class]]?arrv:([arrv isKindOfClass:[NSDictionary class]]&&[arrv[@"jobs"] isKindOfClass:[NSArray class]]?arrv[@"jobs"]:nil);
+                    if (!jobs.count){
+                        NSString *gmsg=farmStr(resp[@"message"]);
+                        if ([gmsg rangeOfString:@"cấu hình uid"].location!=NSNotFound){
+                            tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":uid,@"platform":@"facebook"},auth,NULL);
+                            [self logln:[NSString stringWithFormat:@"[TĐTT] ⚙️ cấu hình lại UID · %@",name]]; [self sleepStop:3]; continue;
+                        }
+                        if ([gmsg rangeOfString:@"kiểm tra lại"].location!=NSNotFound){ [self logln:[NSString stringWithFormat:@"[TĐTT] ⏳ %@ kiểm tra lại · nghỉ 90s",name]]; [self sleepStop:90]; continue; }
+                        noJobMsg=code; jobs=nil;
                     }
-                    noJobMsg=code; jobs=nil;
                 }
+                if (!jobs.count){ [self logln:[NSString stringWithFormat:@"[%@] hết job · %@ (%@) · nghỉ 12s",srvTag,name,noJobMsg?:@"?"]]; [self sleepStop:12]; continue; }
+                rounds++;
+                [self logln:[NSString stringWithFormat:@"━ [%@] Lượt #%ld · %@ · %lu job",srvTag,(long)rounds,name,(unsigned long)jobs.count]];
+                NSString *reportAuth=useNvc?nvcToken():auth;
+                for (NSDictionary *job in jobs){ if (gFarmStop) break; if (![job isKindOfClass:[NSDictionary class]]) continue;
+                    [self logln:[self runJob:job uid:uid tok:tok auth:reportAuth]]; done++;
+                    [self sleepStop:2.5+((double)arc4random_uniform(3500))/1000.0]; }
             }
-
-            if (!jobs.count){
-                [self logln:[NSString stringWithFormat:@"[%@] hết job · %@ (%@)%@", srvTag, name, noJobMsg?:@"?", rot?@" → page kế":@" · nghỉ 12s"]];
-                if (rot){ pidx++; [self sleepStop:3]; } else { [self sleepStop:12]; }
-                continue;
-            }
-            rounds++;
-            [self logln:[NSString stringWithFormat:@"━ [%@] Lượt #%ld · %@ · %lu job",srvTag,(long)rounds,name,(unsigned long)jobs.count]];
-            NSString *reportAuth=useNvc?nvcToken():auth;
-            for (NSDictionary *job in jobs){ if (gFarmStop) break; if (![job isKindOfClass:[NSDictionary class]]) continue;
-                [self logln:[self runJob:job uid:uid tok:tok auth:reportAuth]]; done++;
-                [self sleepStop:2.5+((double)arc4random_uniform(3500))/1000.0]; }
-            if (rot){ pidx++; [self logln:[NSString stringWithFormat:@"🔄 xoay page (%lu/%lu)",(unsigned long)(pidx%pages.count)+1,(unsigned long)pages.count]]; }
             if (!gFarmStop && (total<0 || rounds<total) && delaySec>0){ [self logln:[NSString stringWithFormat:@"⏸ nghỉ %g %@",dval,uStr]]; [self sleepStop:delaySec]; }
         }
         gFarmRunning=NO;

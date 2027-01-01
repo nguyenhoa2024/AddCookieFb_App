@@ -1,3 +1,10 @@
+## FarmKit 1.0.8 — 2027-01-01 — Farm job đồng loạt TẤT CẢ page 1 lượt ✅
+- **Farm đồng loạt**: bật "Đồng loạt" → Chạy Job = 1 lượt farm **TẤT CẢ page** (lần lượt lấy job +
+  chạy cho từng page), không còn xoay 1 page/lượt. Log rõ `━━ Lượt #N · X page đồng loạt`.
+- Page nào hết job / RECHECK / rate limited → bỏ qua, tiếp page kế. Delay chỉ sau mỗi lượt đầy đủ.
+- Đổi tên nút "Xoay" → "Đồng loạt" (TẮT / Chỉ Page / Acc+Page). Status hiện "đồng loạt N page".
+- Bump `control` 1.0.7 → 1.0.8.
+
 ## FarmKit 1.0.7 — 2027-01-01 — Fix xoay page nhận nhầm acc chính ✅
 - **Fix `doConfigAll`**: chỉ config UID các **page** lên server, bỏ acc chính khỏi danh sách config.
   Bật xoay `setRotateAll:NO` = chỉ page (trước đây luôn gồm acc chính).

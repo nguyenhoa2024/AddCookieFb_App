@@ -2074,7 +2074,6 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     gl.startPoint=CGPointMake(0,0); gl.endPoint=CGPointMake(0,1);
     [self.view.layer insertSublayer:gl atIndex:0]; self.bgGrad=gl;
     UIColor *fbblue=pAccent();
-    UIColor *green=pInk();
     UIColor *purple=pSlate();
     UIColor *red=pRed();
     UIColor *gray=pSlate();
@@ -2413,15 +2412,14 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         if (selfU.length) [tg addObject:@[selfU,@"Acc chính"]];
         for (NSDictionary *p in ps){ NSString *pid=farmStr(p[@"id"]); if (pid.length && ![pid isEqualToString:selfU]) [tg addObject:@[pid, p[@"name"]?:@"?"]]; }
         NSString *auth=tdttToken(); NSString *nAuth=nvcToken(); NSInteger srv=self.farmServer;
-        NSInteger ok=0;
         for (NSArray *t in tg){
             if (srv!=1 && auth.length){
                 NSInteger c=0; NSDictionary *rp=tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":t[0],@"platform":@"facebook"},auth,&c);
-                [self logln:[NSString stringWithFormat:@"  TĐTT %@ → %@", t[1], farmStr(rp[@"message"])]]; ok++;
+                [self logln:[NSString stringWithFormat:@"  TĐTT %@ → %@", t[1], farmStr(rp[@"message"])]];
             }
             if (srv!=0 && nAuth.length){
                 NSInteger c2=0; NSDictionary *rp2=nvcCall(@"POST",@"/facebook-accounts",@{@"input":t[0],@"platform":@"facebook"},nAuth,&c2);
-                [self logln:[NSString stringWithFormat:@"  NVC  %@ → %@", t[1], farmStr(rp2[@"message"])]]; ok++;
+                [self logln:[NSString stringWithFormat:@"  NVC  %@ → %@", t[1], farmStr(rp2[@"message"])]];
             }
             [NSThread sleepForTimeInterval:0.5];
         }

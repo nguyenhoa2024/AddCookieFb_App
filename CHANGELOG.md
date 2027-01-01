@@ -1,3 +1,11 @@
+## FarmKit 1.0.13 — 2027-01-01 — NVC loại acc không đủ ĐK khỏi get-jobs ✅
+- **NVC skip ineligible**: acc NVC trả `ACCOUNT_NOT_ELIGIBLE` (RECHECK) → loại luôn khỏi các vòng
+  sau, không gọi lại get-jobs (tiết kiệm 20s long-poll/acc/vòng).
+- **Parallel mode**: `nvcSkip` set (thread-safe NSLock) — vòng sau chỉ log "⏭ bỏ qua" cho acc bị loại.
+- **Single mode NVC-only** (srv==1): RECHECK → dừng farm luôn (chỉ 1 acc mà không đủ ĐK thì ko farm được).
+- **Single mode dual** (srv==2): RECHECK → skip vòng NVC, vẫn chạy TDTT bình thường.
+- Bump `control` 1.0.12 → 1.0.13.
+
 ## FarmKit 1.0.12 — 2027-01-01 — Fix NVC join: dùng đúng handler /members thay /subscribers ✅
 - **Fix NVC `join` mapping**: category `join` trước map thành action `follow` → gọi `{uid}/subscribers`
   (follow user) thay vì `{gid}/members` (join group). Giờ map đúng `join` → dùng join handler có sẵn

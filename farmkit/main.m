@@ -2561,6 +2561,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         NSInteger total=cnt>0?cnt:-1; double delaySec=delaySecs;
         NSInteger rounds=0, done=0;
         BOOL dualFlip=NO;
+        NSMutableSet *nvcSkip=[NSMutableSet set]; NSLock *skipLock=[NSLock new];
         self.curFarmPage=nil;
         while (!gFarmStop && (total<0 || rounds<total)){
             BOOL useNvc=(srv==1) || (srv==2 && dualFlip);
@@ -2580,11 +2581,13 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
                         NSString *tag=[NSString stringWithFormat:@"[%@·%@]",srvTag,pName];
                         NSArray *pJobs=nil; NSString *noMsg=nil;
                         if (useNvc){
+                            [skipLock lock]; BOOL skipped=[nvcSkip containsObject:pUid]; [skipLock unlock];
+                            if (skipped){ [self logln:[NSString stringWithFormat:@"%@ ⏭ bỏ qua (không đủ ĐK)",tag]]; return; }
                             NSString *nAuth=nvcToken(); NSString *nSt=nil;
                             pJobs=nvcGetJobs(pUid, fields, nAuth, &nSt);
                             if (!pJobs){
                                 if ([nSt isEqualToString:@"RATE_LIMITED"]){ [self logln:[NSString stringWithFormat:@"%@ ⚠️ rate limited",tag]]; }
-                                else if ([nSt isEqualToString:@"RECHECK"]){ [self logln:[NSString stringWithFormat:@"%@ ⏳ không đủ ĐK",tag]]; }
+                                else if ([nSt isEqualToString:@"RECHECK"]){ [skipLock lock]; [nvcSkip addObject:pUid]; [skipLock unlock]; [self logln:[NSString stringWithFormat:@"%@ ⛔ không đủ ĐK — loại khỏi NVC",tag]]; }
                                 else noMsg=nSt?:@"?";
                             }
                         } else {
@@ -2623,11 +2626,15 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
                 gActToken=tok;
                 NSArray *jobs=nil; NSString *noJobMsg=nil;
                 if (useNvc){
+                    if ([nvcSkip containsObject:uid]){
+                        if (srv==1){ [self logln:[NSString stringWithFormat:@"[NVC] ⛔ %@ không đủ ĐK — dừng farm",name]]; break; }
+                        continue;
+                    }
                     NSString *nAuth=nvcToken(); NSString *nStatus=nil;
                     jobs=nvcGetJobs(uid, fields, nAuth, &nStatus);
                     if (!jobs){
                         if ([nStatus isEqualToString:@"RATE_LIMITED"]){ noJobMsg=@"rate limited"; [self sleepStop:8]; }
-                        else if ([nStatus isEqualToString:@"RECHECK"]){ [self logln:[NSString stringWithFormat:@"[NVC] ⏳ %@ không đủ ĐK · nghỉ 60s",name]]; [self sleepStop:60]; continue; }
+                        else if ([nStatus isEqualToString:@"RECHECK"]){ [nvcSkip addObject:uid]; [self logln:[NSString stringWithFormat:@"[NVC] ⛔ %@ không đủ ĐK — loại khỏi NVC",name]]; if (srv==1) break; continue; }
                         else noJobMsg=nStatus?:@"?";
                     }
                 } else {

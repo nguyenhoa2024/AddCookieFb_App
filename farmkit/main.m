@@ -675,8 +675,11 @@ static NSString *farmFollowTarget(NSDictionary *job){
 static BOOL farmRespOK(NSInteger code, NSString *res){
     if (code!=200) return NO;
     NSString *t=[res stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if ([t isEqualToString:@"true"]) return YES;   // like/reactions/subscribers tra PLAIN "true" (khong phai JSON)
-    return [res rangeOfString:@"\"id\""].location!=NSNotFound || [res rangeOfString:@"\"success\":true"].location!=NSNotFound;
+    if ([t isEqualToString:@"true"]) return YES;
+    if ([res rangeOfString:@"\"id\""].location!=NSNotFound) return YES;
+    if ([res rangeOfString:@"\"success\""].location!=NSNotFound && [res rangeOfString:@"true"].location!=NSNotFound) return YES;
+    if ([res rangeOfString:@"\"post_id\""].location!=NSNotFound) return YES;
+    return NO;
 }
 static BOOL farmRespDie(NSString *res){
     NSString *s=res.lowercaseString;
@@ -763,7 +766,7 @@ static void nvcFieldsToParams(NSString *fields, NSMutableString *cats, NSMutable
     for (NSString *tok in [fields componentsSeparatedByString:@","]){
         NSString *base=farmBaseAction(tok);
         if ([base isEqualToString:@"commentfb"]||[base isEqualToString:@"comment"]){ [sc addObject:@"comment"]; }
-        else if ([base isEqualToString:@"follow"]){ [sc addObject:@"follow"]; }
+        else if ([base isEqualToString:@"follow"]){ [sc addObject:@"follow"]; [sc addObject:@"join"]; }
         else if ([base isEqualToString:@"share"]){ [sc addObject:@"share"]; }
         else if ([REACT containsObject:base]){ [sc addObject:@"reaction"]; [sr addObject:base]; }
     }
@@ -789,8 +792,10 @@ static NSArray *nvcGetJobs(NSString *uid, NSString *fields, NSString *auth, NSSt
             for (NSDictionary *j in raw){
                 if (![j isKindOfClass:[NSDictionary class]]) continue;
                 NSString *cat=farmStr(j[@"category"]); NSString *action=cat;
-                if ([cat isEqualToString:@"reaction"]) action=[farmStr(j[@"reaction"]) lowercaseString]; if (!action.length) action=@"like";
-                if ([cat isEqualToString:@"comment"]) action=@"commentfb";
+                if ([cat isEqualToString:@"reaction"]){ action=[farmStr(j[@"reaction"]) lowercaseString]; if (!action.length) action=@"like"; }
+                else if ([cat isEqualToString:@"comment"]) action=@"commentfb";
+                else if ([cat isEqualToString:@"join"]) action=@"follow";
+                else if ([cat isEqualToString:@"review"]) action=@"like";
                 NSString *url=farmStr(j[@"jobUrl"]);
                 NSString *obj=farmStr(j[@"postId"]);
                 if (!obj.length) obj=firstGroup(url,@"story_fbid=([0-9]+)")?:firstGroup(url,@"fbid=([0-9]+)")?:firstGroup(url,@"/permalink/([0-9]+)")?:firstGroup(url,@"/posts/([0-9]+)")?:firstGroup(url,@"([0-9]{8,})")?:@"";
@@ -2487,7 +2492,11 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         } else if ([base isEqualToString:@"share"]){
             NSString *lnk=([job[@"full_link"] isKindOfClass:[NSString class]]&&[job[@"full_link"] length])?job[@"full_link"]:obj;
             res=fbCallTok(@"POST",@"me/feed",@{@"link":lnk,@"message":farmJobText(job)},tok,&code); ok=farmRespOK(code,res); die=!ok&&farmRespDie(res); note=@"share";
-        } else { note=[NSString stringWithFormat:@"action không hỗ trợ: %@",action]; }
+        } else if ([base isEqualToString:@"join"]){
+            NSString *tgt=farmBareId(job);
+            if (!tgt.length){ die=YES; note=@"không có group id"; }
+            else { res=fbCallTok(@"POST",[NSString stringWithFormat:@"%@/members",tgt],@{@"format":@"json"},tok,&code); ok=farmRespOK(code,res)||code==200; die=!ok&&farmRespDie(res); note=[NSString stringWithFormat:@"join %@",tgt]; }
+        } else { note=[NSString stringWithFormat:@"⚠️ action '%@' (raw: %@) không hỗ trợ",base,action]; }
     }
     [NSThread sleepForTimeInterval:3.0+((double)arc4random_uniform(2000))/1000.0];
     id jid=job[@"job_id"]; if (!jid || jid==[NSNull null]) jid=@"";
@@ -2602,6 +2611,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
                 }
                 dispatch_group_wait(grp, DISPATCH_TIME_FOREVER);
                 done+=pageDone;
+                [self logln:[NSString stringWithFormat:@"━━ Lượt #%ld xong — %ld job thực hiện",(long)rounds,(long)pageDone]];
                 self.curFarmPage=nil;
                 dispatch_async(dispatch_get_main_queue(), ^{ [self showStatus]; });
             } else {

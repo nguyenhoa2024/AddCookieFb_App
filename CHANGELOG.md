@@ -1,3 +1,15 @@
+## FarmKit 1.0.10 — 2027-01-01 — Fix mất job: NVC action mapping + farmRespOK + join handler ✅
+- **Fix NVC normalization**: category `join`→action `follow`, `review`→`like` (trước rơi vào
+  "action không hỗ trợ" → skip toàn bộ job join/review).
+- **Thêm handler `join`** trong `runJob`: POST `{gid}/members` — join group qua REST API.
+- **Fix `farmRespOK`** mở rộng: check thêm `"post_id"`, `"success"` + `true` lỏng hơn
+  (trước chỉ match `"success":true` sát nhau → miss khi FB trả có space).
+- **Fix `nvcFieldsToParams`**: khi user chọn follow → gửi cả `follow` + `join` category lên NVC
+  (trước chỉ `follow` → NVC không trả job join).
+- **Log cải thiện**: action không match hiện rõ `base` + `raw action` để debug. Tổng kết mỗi
+  lượt parallel hiện số job thực hiện.
+- Bump `control` 1.0.9 → 1.0.10.
+
 ## FarmKit 1.0.9 — 2027-01-01 — Farm SONG SONG tất cả page (dispatch_group) ✅
 - **Parallel farm**: mỗi page chạy luồng riêng (`dispatch_group_async`), lấy job + chạy song song
   thật sự — không đợi page trước xong mới chạy page sau. 7 page chạy cùng lúc.

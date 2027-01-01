@@ -1,6 +1,6 @@
 Package: com.hoaqn.fbfarmkit
 Name: FB FarmKit
-Version: 1.0.9
+Version: 1.0.10
 Architecture: iphoneos-arm64
 Description: FB cookie|token extractor + Graph API tester (UI test tay) + server 9090
 Author: hoaqn

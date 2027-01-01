@@ -869,7 +869,7 @@ static BOOL nvcReport(BOOL ok, NSDictionary *job, NSString *uid, NSString *auth)
 
 // co de FarmVC (nut Dung) ngat vong farm dang chay o background.
 static volatile BOOL gFarmStop=NO, gFarmRunning=NO;
-static UIBackgroundTaskIdentifier gBgTaskId=UIBackgroundTaskInvalid;
+static UIBackgroundTaskIdentifier gBgTaskId=0;
 
 // ============================================================================
 // PHAN 3: HTTP server 127.0.0.1:9090 (JSON) + audio keepalive (port RIENG, tranh dung 46980 cua tweak cu)
@@ -2868,13 +2868,14 @@ static void scheduleBGFarmTask(void){
 }
 - (void)handleBGFarmTask:(BGProcessingTask *)task{
     scheduleBGFarmTask();
-    task.expirationHandler=^{ [task setTaskCompletedWithSuccess:NO]; };
+    __weak BGProcessingTask *wt=task;
+    task.expirationHandler=^{ [wt setTaskCompletedWithSuccess:NO]; };
     keepAliveResume();
     if (!gFarmRunning){
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{ serverLoop(); });
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(25*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-        [task setTaskCompletedWithSuccess:YES];
+        [wt setTaskCompletedWithSuccess:YES];
     });
 }
 - (void)applicationDidEnterBackground:(UIApplication *)a{

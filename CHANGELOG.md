@@ -1,3 +1,10 @@
+## FarmKit 1.0.6 — 2027-01-01 — Nút "Setup TẤT CẢ Page" 1 chạm ✅
+- **Nút "🔄 Setup TẤT CẢ Page"** (màu tím dual) trong card MỤC TIÊU: 1 nút thực hiện
+  3 bước — load danh sách Page → Cấu hình UID tất cả (TĐTT + NVC tuỳ server mode) → Tự bật
+  xoay vòng Acc chính + tất cả Page. Sẵn sàng bấm Chạy Job ngay.
+- Tách nút cũ "Cấu hình UID" (cam) và "Setup TẤT CẢ Page" (tím) thành hàng ngang song song.
+- Bump `control` 1.0.5 → 1.0.6.
+
 ## FarmKit 1.0.5 — 2027-01-01 — Tối ưu UI/UX: màu phân loại + card tint bar ✅
 - **Palette mở rộng:** thêm `pNvc` (teal), `pDual` (purple), `pOrange` (follow/config) — phân biệt
   rõ server TĐTT (xanh) / NVC (teal) / Cả hai (tím) trên mọi nút và status.

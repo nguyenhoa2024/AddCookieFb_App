@@ -2115,7 +2115,9 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
 
     self.rotBtn=[self b:@"Xoay: TẮT" sel:@selector(toggleRotate) color:gray];
     UIStackView *r0=[self row:@[ [self b:@"Chọn Page/Acc" sel:@selector(doPickPage) color:purple], self.rotBtn ]];
-    UIButton *cfgBtn=[self b:@"⚙️ Cấu hình UID  (lần đầu / qua 24h)" sel:@selector(doConfig) color:pOrange()];
+    UIButton *cfgBtn=[self b:@"⚙️ Cấu hình UID" sel:@selector(doConfig) color:pOrange()];
+    UIButton *cfgAllBtn=[self b:@"🔄 Setup TẤT CẢ Page" sel:@selector(doConfigAll) color:pDual()];
+    UIStackView *cfgRow=[self row:@[cfgBtn, cfgAllBtn]];
     // CTA chinh + Dung: nut lon noi bat, mau xanh/do tach biet
     UIButton *runBtn=[UIButton buttonWithType:UIButtonTypeSystem]; [runBtn setTitle:@"▶  Chạy Job" forState:0];
     [runBtn setTitleColor:[UIColor whiteColor] forState:0]; runBtn.backgroundColor=fbblue;
@@ -2176,7 +2178,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     [self.out.heightAnchor constraintGreaterThanOrEqualToConstant:230].active=YES;
 
     // Gom tung khoi vao the co tieu de -> giao dien phang -> gon, de doc, chuyen nghiep.
-    UIStackView *tgtBody=[[UIStackView alloc] initWithArrangedSubviews:@[self.uidF,r0,cfgBtn]];
+    UIStackView *tgtBody=[[UIStackView alloc] initWithArrangedSubviews:@[self.uidF,r0,cfgRow]];
     tgtBody.axis=UILayoutConstraintAxisVertical; tgtBody.spacing=8;
     NSMutableArray *actItems=[@[tHead] mutableCopy];
     [actItems addObjectsFromArray:typeRows];
@@ -2387,6 +2389,48 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         }
         [self logln:@"✅ Xong cấu hình UID."];
         if (self.selTok.length) gActToken=self.selTok;          // tra lai page dang chon (neu co) cho farm
+    });
+}
+
+// ----- Setup TAT CA: load pages + config UID tat ca + bat xoay vong Acc+Page. 1 nut setup nhanh. -----
+- (void)doConfigAll{
+    [self.view endEditing:YES];
+    if (![self saveTokOrWarn]) return;
+    self.out.text=@"🔄 Setup TẤT CẢ Page…\n  1) Lấy danh sách Page\n  2) Cấu hình UID tất cả\n  3) Bật xoay vòng Acc + Page"; self.logN=0;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        gActToken=gToken;
+        NSInteger c0=0; NSString *res=fbCall(@"GET",@"me/accounts?fields=id,name,access_token,category",nil,&c0);
+        NSMutableArray *ps=[NSMutableArray array];
+        id o=[NSJSONSerialization JSONObjectWithData:([res dataUsingEncoding:NSUTF8StringEncoding]?:[NSData data]) options:0 error:nil];
+        id data=[o isKindOfClass:[NSDictionary class]]?o[@"data"]:nil;
+        if ([data isKindOfClass:[NSArray class]]) for (id p in data){ if ([p isKindOfClass:[NSDictionary class]] && p[@"access_token"]) [ps addObject:p]; }
+        dispatch_async(dispatch_get_main_queue(), ^{ self.pages=ps; [self showStatus]; });
+        NSString *selfU=farmSelfUid();
+        if (ps.count==0 && !selfU.length){ [self logln:[NSString stringWithFormat:@"❌ Không có Page nào + acc chính lỗi.\n[HTTP %ld] %@",(long)c0,res]]; return; }
+        [self logln:[NSString stringWithFormat:@"📋 %lu page + acc chính",(unsigned long)ps.count]];
+        // Config UID tat ca
+        NSMutableArray *tg=[NSMutableArray array];
+        if (selfU.length) [tg addObject:@[selfU,@"Acc chính"]];
+        for (NSDictionary *p in ps){ NSString *pid=farmStr(p[@"id"]); if (pid.length && ![pid isEqualToString:selfU]) [tg addObject:@[pid, p[@"name"]?:@"?"]]; }
+        NSString *auth=tdttToken(); NSString *nAuth=nvcToken(); NSInteger srv=self.farmServer;
+        NSInteger ok=0;
+        for (NSArray *t in tg){
+            if (srv!=1 && auth.length){
+                NSInteger c=0; NSDictionary *rp=tdttCall(@"POST",@"/api/v2/config-uid",@{@"uidId":t[0],@"platform":@"facebook"},auth,&c);
+                [self logln:[NSString stringWithFormat:@"  TĐTT %@ → %@", t[1], farmStr(rp[@"message"])]]; ok++;
+            }
+            if (srv!=0 && nAuth.length){
+                NSInteger c2=0; NSDictionary *rp2=nvcCall(@"POST",@"/facebook-accounts",@{@"input":t[0],@"platform":@"facebook"},nAuth,&c2);
+                [self logln:[NSString stringWithFormat:@"  NVC  %@ → %@", t[1], farmStr(rp2[@"message"])]]; ok++;
+            }
+            [NSThread sleepForTimeInterval:0.5];
+        }
+        [self logln:[NSString stringWithFormat:@"✅ Cấu hình xong %lu đối tượng.",(unsigned long)tg.count]];
+        // Bat xoay vong Acc + Page
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self setRotateAll:YES];
+            [self logln:[NSString stringWithFormat:@"🔄 Đã bật xoay: Acc chính + %lu page — sẵn sàng Chạy Job.",(unsigned long)ps.count]];
+        });
     });
 }
 

@@ -776,7 +776,7 @@ static void nvcFieldsToParams(NSString *fields, NSMutableString *cats, NSMutable
 }
 
 // NVC get-jobs: GET /jobs → normalize job shape (giong TDTT)
-static NSArray *nvcGetJobs(NSString *uid, NSString *fields, NSString *auth, NSString **outStatus){
+static NSArray *nvcGetJobs(NSString *uid, NSString *fields, NSString *auth, NSString **outStatus, BOOL *outBatch){
     NSMutableString *cats=[NSMutableString string], *reacts=[NSMutableString string];
     nvcFieldsToParams(fields, cats, reacts);
     NSMutableDictionary *p=[NSMutableDictionary dictionaryWithDictionary:@{@"uid":uid, @"category":cats, @"limit":@"15", @"wait":@"20"}];
@@ -786,6 +786,7 @@ static NSArray *nvcGetJobs(NSString *uid, NSString *fields, NSString *auth, NSSt
     if (!resp){ if (outStatus) *outStatus=@"ERROR"; return nil; }
     if ([resp[@"success"] isEqual:@YES] && [resp[@"data"] isKindOfClass:[NSDictionary class]]){
         NSDictionary *d=resp[@"data"];
+        if (outBatch) *outBatch=[d[@"batchRequired"] isEqual:@YES];
         NSArray *raw=d[@"jobs"];
         if ([raw isKindOfClass:[NSArray class]] && raw.count>0){
             NSMutableArray *jobs=[NSMutableArray array];
@@ -823,21 +824,45 @@ static NSArray *nvcGetJobs(NSString *uid, NSString *fields, NSString *auth, NSSt
     if (outStatus) *outStatus=@"ERROR"; return nil;
 }
 
-// NVC report: complete (success) hoac skip (fail). Nhan job dict de lay _nvc_cat/_nvc_react/_nvc_cpos.
-static void nvcReport(BOOL ok, NSDictionary *job, NSString *uid, NSString *auth){
+// Build 1 item dict cho /jobs/complete (KHONG gui, chi tao).
+static NSDictionary *nvcBuildItem(NSDictionary *job, NSString *uid){
     NSString *jobId=farmStr(job[@"_nvc_job"]); if (!jobId.length) jobId=farmStr(job[@"job_id"]);
+    NSMutableDictionary *item=[@{@"uid":uid, @"job":jobId} mutableCopy];
+    NSString *cat=farmStr(job[@"_nvc_cat"]);
+    if ([cat isEqualToString:@"reaction"]){
+        NSString *r=farmStr(job[@"_nvc_react"]);
+        item[@"reaction"]=(r.length?[r uppercaseString]:@"LIKE");
+    } else if ([cat isEqualToString:@"comment"]||[cat isEqualToString:@"review"]){
+        item[@"commentPos"]=job[@"_nvc_cpos"]?:@0;
+    }
+    return item;
+}
+// Gui batch complete (1 call tat ca items). Retry 1 lan khi 503 COMPLETE_BUSY. Tra YES=thanh cong.
+static BOOL nvcFlushBatch(NSArray *items, NSString *auth){
+    if (!items.count) return YES;
+    for (int attempt=0; attempt<2; attempt++){
+        NSInteger rc=0;
+        NSDictionary *r=nvcCall(@"POST",@"/jobs/complete",@{@"items":items},auth,&rc);
+        if (rc==200) return YES;
+        if (rc==503){ [NSThread sleepForTimeInterval:5]; continue; }
+        NSLog(@"[NVC] flush batch HTTP %ld — %@",(long)rc,r);
+        return NO;
+    }
+    return NO;
+}
+// NVC report 1 job: complete (ok) hoac skip (!ok). Tra YES neu server chap nhan.
+static BOOL nvcReport(BOOL ok, NSDictionary *job, NSString *uid, NSString *auth){
     if (ok){
-        NSMutableDictionary *item=[@{@"uid":uid, @"job":jobId} mutableCopy];
-        NSString *cat=farmStr(job[@"_nvc_cat"]);
-        if ([cat isEqualToString:@"reaction"]){
-            NSString *r=farmStr(job[@"_nvc_react"]);
-            item[@"reaction"]=(r.length?[r uppercaseString]:@"LIKE");
-        } else if ([cat isEqualToString:@"comment"]||[cat isEqualToString:@"review"]){
-            item[@"commentPos"]=job[@"_nvc_cpos"]?:@0;
-        }
-        nvcCall(@"POST",@"/jobs/complete",@{@"items":@[item]},auth,NULL);
+        NSInteger rc=0;
+        NSDictionary *r=nvcCall(@"POST",@"/jobs/complete",@{@"items":@[nvcBuildItem(job,uid)]},auth,&rc);
+        if (rc==200) return YES;
+        if (rc==503){ [NSThread sleepForTimeInterval:5]; r=nvcCall(@"POST",@"/jobs/complete",@{@"items":@[nvcBuildItem(job,uid)]},auth,&rc); }
+        NSLog(@"[NVC] report HTTP %ld — %@",(long)rc,r);
+        return rc==200;
     } else {
+        NSString *jobId=farmStr(job[@"_nvc_job"]); if (!jobId.length) jobId=farmStr(job[@"job_id"]);
         nvcCall(@"POST",@"/jobs/skip",@{@"uid":uid,@"job":jobId},auth,NULL);
+        return YES;
     }
 }
 
@@ -2488,8 +2513,8 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     });
 }
 
-// ----- lam 1 job (FB REST page token) + report. Tra 1 dong log. -----
-- (NSString *)runJob:(NSDictionary *)job uid:(NSString *)uid tok:(NSString *)tok auth:(NSString *)auth{
+// ----- lam 1 job (FB REST page token) + report. nvcBatch!=nil: gom item vao batch thay vi gui ngay. -----
+- (NSString *)runJob:(NSDictionary *)job uid:(NSString *)uid tok:(NSString *)tok auth:(NSString *)auth nvcBatch:(NSMutableArray *)nvcBatch{
     NSString *action=farmStr(job[@"action"]); NSString *base=farmBaseAction(action);
     static NSDictionary *RMAP; static dispatch_once_t ro; dispatch_once(&ro,^{ RMAP=@{@"love":@"LOVE",@"care":@"CARE",@"haha":@"HAHA",@"wow":@"WOW",@"sad":@"SAD",@"angry":@"ANGRY"}; });
     BOOL ok=NO, die=NO; NSString *note=@"", *res=@""; NSInteger code=0;
@@ -2527,7 +2552,11 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     NSString *src=[job[@"_source"] isKindOfClass:[NSString class]]?job[@"_source"]:@"";
     NSInteger rc=0;
     if ([src isEqualToString:@"NVC"]){
-        nvcReport(ok, job, uid, auth);
+        if (ok && nvcBatch){
+            [nvcBatch addObject:nvcBuildItem(job, uid)];
+        } else {
+            nvcReport(ok, job, uid, auth);
+        }
     } else {
         tdttCall(@"POST",@"/api/v2/reports",@{ @"field":action, @"isSuccess":@(ok), @"isJobDie":@(ok?NO:die), @"jobId":jid, @"uidId":uid, @"note":note, @"platform":@"facebook" },auth,&rc);
     }
@@ -2602,11 +2631,12 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
                         if (gFarmStop) return;
                         NSString *tag=[NSString stringWithFormat:@"[%@·%@]",srvTag,pName];
                         NSArray *pJobs=nil; NSString *noMsg=nil;
+                        BOOL nBatch=NO;
                         if (useNvc){
                             [skipLock lock]; BOOL skipped=[nvcSkip containsObject:pUid]; [skipLock unlock];
                             if (skipped){ [self logln:[NSString stringWithFormat:@"%@ ⏭ bỏ qua (không đủ ĐK)",tag]]; return; }
                             NSString *nAuth=nvcToken(); NSString *nSt=nil;
-                            pJobs=nvcGetJobs(pUid, fields, nAuth, &nSt);
+                            pJobs=nvcGetJobs(pUid, fields, nAuth, &nSt, &nBatch);
                             if (!pJobs){
                                 if ([nSt isEqualToString:@"RATE_LIMITED"]){ [self logln:[NSString stringWithFormat:@"%@ ⚠️ rate limited",tag]]; }
                                 else if ([nSt isEqualToString:@"RECHECK"]){ [skipLock lock]; [nvcSkip addObject:pUid]; [skipLock unlock]; [self logln:[NSString stringWithFormat:@"%@ ⛔ không đủ ĐK — loại khỏi NVC",tag]]; }
@@ -2629,12 +2659,17 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
                             }
                         }
                         if (!pJobs.count){ [self logln:[NSString stringWithFormat:@"%@ hết job (%@)",tag,noMsg?:@"skip"]]; return; }
-                        [self logln:[NSString stringWithFormat:@"%@ %lu job — bắt đầu",tag,(unsigned long)pJobs.count]];
+                        [self logln:[NSString stringWithFormat:@"%@ %lu job%@ — bắt đầu",tag,(unsigned long)pJobs.count,nBatch?@" (batch)":@""]];
                         NSString *rAuth=useNvc?nvcToken():auth;
+                        NSMutableArray *batchArr=nBatch?[NSMutableArray array]:nil;
                         for (NSDictionary *j in pJobs){ if (gFarmStop) break; if (![j isKindOfClass:[NSDictionary class]]) continue;
-                            [self logln:[self runJob:j uid:pUid tok:pTok auth:rAuth]];
+                            [self logln:[self runJob:j uid:pUid tok:pTok auth:rAuth nvcBatch:batchArr]];
                             [pdLock lock]; pageDone++; [pdLock unlock];
                             [self sleepStop:2.5+((double)arc4random_uniform(3500))/1000.0]; }
+                        if (batchArr.count){
+                            BOOL fOk=nvcFlushBatch(batchArr, rAuth);
+                            [self logln:[NSString stringWithFormat:@"%@ 📦 batch %lu item → %@",tag,(unsigned long)batchArr.count,fOk?@"✓ OK":@"✗ FAIL"]];
+                        }
                         [self logln:[NSString stringWithFormat:@"%@ ✓ xong",tag]];
                     });
                 }
@@ -2652,8 +2687,8 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
                         if (srv==1){ [self logln:[NSString stringWithFormat:@"[NVC] ⛔ %@ không đủ ĐK — dừng farm",name]]; break; }
                         continue;
                     }
-                    NSString *nAuth=nvcToken(); NSString *nStatus=nil;
-                    jobs=nvcGetJobs(uid, fields, nAuth, &nStatus);
+                    NSString *nAuth=nvcToken(); NSString *nStatus=nil; BOOL nBatch=NO;
+                    jobs=nvcGetJobs(uid, fields, nAuth, &nStatus, &nBatch);
                     if (!jobs){
                         if ([nStatus isEqualToString:@"RATE_LIMITED"]){ noJobMsg=@"rate limited"; [self sleepStop:8]; }
                         else if ([nStatus isEqualToString:@"RECHECK"]){ [nvcSkip addObject:uid]; [self logln:[NSString stringWithFormat:@"[NVC] ⛔ %@ không đủ ĐK — loại khỏi NVC",name]]; if (srv==1) break; continue; }
@@ -2677,11 +2712,16 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
                 }
                 if (!jobs.count){ [self logln:[NSString stringWithFormat:@"[%@] hết job · %@ (%@) · nghỉ 12s",srvTag,name,noJobMsg?:@"?"]]; [self sleepStop:12]; continue; }
                 rounds++;
-                [self logln:[NSString stringWithFormat:@"━ [%@] Lượt #%ld · %@ · %lu job",srvTag,(long)rounds,name,(unsigned long)jobs.count]];
+                [self logln:[NSString stringWithFormat:@"━ [%@] Lượt #%ld · %@ · %lu job%@",srvTag,(long)rounds,name,(unsigned long)jobs.count,(useNvc&&nBatch)?@" (batch)":@""]];
                 NSString *reportAuth=useNvc?nvcToken():auth;
+                NSMutableArray *batchArr=(useNvc&&nBatch)?[NSMutableArray array]:nil;
                 for (NSDictionary *job in jobs){ if (gFarmStop) break; if (![job isKindOfClass:[NSDictionary class]]) continue;
-                    [self logln:[self runJob:job uid:uid tok:tok auth:reportAuth]]; done++;
+                    [self logln:[self runJob:job uid:uid tok:tok auth:reportAuth nvcBatch:batchArr]]; done++;
                     [self sleepStop:2.5+((double)arc4random_uniform(3500))/1000.0]; }
+                if (batchArr.count){
+                    BOOL fOk=nvcFlushBatch(batchArr, reportAuth);
+                    [self logln:[NSString stringWithFormat:@"[NVC] 📦 batch %lu item → %@",(unsigned long)batchArr.count,fOk?@"✓ OK":@"✗ FAIL"]];
+                }
             }
             if (!gFarmStop && (total<0 || rounds<total) && delaySec>0){ [self logln:[NSString stringWithFormat:@"⏸ nghỉ %g %@",dval,uStr]]; [self sleepStop:delaySec]; }
         }

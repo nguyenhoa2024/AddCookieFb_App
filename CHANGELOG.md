@@ -1,3 +1,13 @@
+## FarmKit 1.0.15 — 2027-01-01 — Fix NVC báo xong không nhảy xu: batch mode + response check ✅
+- **Root cause**: NVC trả `batchRequired:true` → tất cả job hoàn thành PHẢI gửi 1 lần POST /jobs/complete.
+  Trước gửi từng item → NVC trả 422 BATCH_INCOMPLETE → ta pass NULL cho response code → im lặng fail.
+- **Batch support**: thêm `nvcBuildItem()` (build item dict), `nvcFlushBatch()` (gửi 1 lần, retry 503).
+  `nvcGetJobs` trả thêm `BOOL *outBatch`. `runJob` nhận `nvcBatch:` array — batch mode thì gom item,
+  flush sau vòng job; non-batch mode gửi từng cái như cũ.
+- **Response check**: `nvcReport` giờ check HTTP status code, retry 503, log lỗi, return BOOL.
+- **Cả 2 mode** (parallel + single) đều hỗ trợ batch: tạo `batchArr` khi `nBatch=YES`, flush sau loop.
+- Bump `control` 1.0.14 → 1.0.15.
+
 ## FarmKit 1.0.14 — 2027-01-01 — UI thống kê thành công/lỗi realtime ✅
 - **Thanh thống kê realtime**: `statLbl` hiển thị `✓ N thành công  ✗ N lỗi  Tổng: N` giữa nút
   CTA và log. Cập nhật sau MỖI job — xanh lá cho thành công, đỏ cho lỗi, xám cho tổng.

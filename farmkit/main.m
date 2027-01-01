@@ -2681,13 +2681,13 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
             } else {
                 NSString *tok=sTok, *name=sName, *uid=sUid;
                 gActToken=tok;
-                NSArray *jobs=nil; NSString *noJobMsg=nil;
+                NSArray *jobs=nil; NSString *noJobMsg=nil; BOOL nBatch=NO;
                 if (useNvc){
                     if ([nvcSkip containsObject:uid]){
                         if (srv==1){ [self logln:[NSString stringWithFormat:@"[NVC] ⛔ %@ không đủ ĐK — dừng farm",name]]; break; }
                         continue;
                     }
-                    NSString *nAuth=nvcToken(); NSString *nStatus=nil; BOOL nBatch=NO;
+                    NSString *nAuth=nvcToken(); NSString *nStatus=nil;
                     jobs=nvcGetJobs(uid, fields, nAuth, &nStatus, &nBatch);
                     if (!jobs){
                         if ([nStatus isEqualToString:@"RATE_LIMITED"]){ noJobMsg=@"rate limited"; [self sleepStop:8]; }

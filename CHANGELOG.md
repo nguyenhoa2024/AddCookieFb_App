@@ -1,3 +1,10 @@
+## FarmKit 1.0.7 — 2027-01-01 — Fix xoay page nhận nhầm acc chính ✅
+- **Fix `doConfigAll`**: chỉ config UID các **page** lên server, bỏ acc chính khỏi danh sách config.
+  Bật xoay `setRotateAll:NO` = chỉ page (trước đây luôn gồm acc chính).
+- **Toggle xoay 3 trạng thái**: TẮT → Chỉ Page → Acc+Page → TẮT (trước: TẮT → Acc+Page → TẮT).
+  Mặc định bấm = chỉ Page, muốn gồm acc chính phải bấm thêm 1 lần.
+- Bump `control` 1.0.6 → 1.0.7.
+
 ## FarmKit 1.0.6 — 2027-01-01 — Nút "Setup TẤT CẢ Page" 1 chạm ✅
 - **Nút "🔄 Setup TẤT CẢ Page"** (màu tím dual) trong card MỤC TIÊU: 1 nút thực hiện
   3 bước — load danh sách Page → Cấu hình UID tất cả (TĐTT + NVC tuỳ server mode) → Tự bật

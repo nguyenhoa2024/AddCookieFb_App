@@ -1984,10 +1984,11 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
     self.rotBtn.backgroundColor=self.rotatePages?pAccent():pSlate();
 }
 - (void)toggleRotate{
-    self.rotatePages=!self.rotatePages;
-    if (self.rotatePages) self.rotIncludeSelf=YES;      // bam nhanh = Acc chinh + TAT CA page (dung picker de chon chi page)
+    if (!self.rotatePages){ self.rotatePages=YES; self.rotIncludeSelf=NO; }
+    else if (!self.rotIncludeSelf){ self.rotIncludeSelf=YES; }
+    else { self.rotatePages=NO; self.rotIncludeSelf=NO; }
     [self applyRotUI];
-    [self toast:self.rotatePages?@"Xoay vòng Acc chính + TẤT CẢ page sau mỗi lượt":@"Tắt xoay — chỉ farm đối tượng đang chọn"];
+    [self toast:!self.rotatePages?@"Tắt xoay — chỉ farm đối tượng đang chọn":(self.rotIncludeSelf?@"Xoay Acc chính + TẤT CẢ page":@"Xoay CHỈ tất cả Page")];
     [self showStatus];
 }
 - (void)setRotateAll:(BOOL)withSelf{                    // tu picker: bat xoay (co/khong gom acc chinh)
@@ -2395,7 +2396,7 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
 - (void)doConfigAll{
     [self.view endEditing:YES];
     if (![self saveTokOrWarn]) return;
-    self.out.text=@"🔄 Setup TẤT CẢ Page…\n  1) Lấy danh sách Page\n  2) Cấu hình UID tất cả\n  3) Bật xoay vòng Acc + Page"; self.logN=0;
+    self.out.text=@"🔄 Setup TẤT CẢ Page…\n  1) Lấy danh sách Page\n  2) Cấu hình UID page\n  3) Bật xoay vòng Page"; self.logN=0;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         gActToken=gToken;
         NSInteger c0=0; NSString *res=fbCall(@"GET",@"me/accounts?fields=id,name,access_token,category",nil,&c0);
@@ -2404,13 +2405,10 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         id data=[o isKindOfClass:[NSDictionary class]]?o[@"data"]:nil;
         if ([data isKindOfClass:[NSArray class]]) for (id p in data){ if ([p isKindOfClass:[NSDictionary class]] && p[@"access_token"]) [ps addObject:p]; }
         dispatch_async(dispatch_get_main_queue(), ^{ self.pages=ps; [self showStatus]; });
-        NSString *selfU=farmSelfUid();
-        if (ps.count==0 && !selfU.length){ [self logln:[NSString stringWithFormat:@"❌ Không có Page nào + acc chính lỗi.\n[HTTP %ld] %@",(long)c0,res]]; return; }
-        [self logln:[NSString stringWithFormat:@"📋 %lu page + acc chính",(unsigned long)ps.count]];
-        // Config UID tat ca
+        if (ps.count==0){ [self logln:[NSString stringWithFormat:@"❌ Không có Page nào.\n[HTTP %ld] %@",(long)c0,res]]; return; }
+        [self logln:[NSString stringWithFormat:@"📋 %lu page",(unsigned long)ps.count]];
         NSMutableArray *tg=[NSMutableArray array];
-        if (selfU.length) [tg addObject:@[selfU,@"Acc chính"]];
-        for (NSDictionary *p in ps){ NSString *pid=farmStr(p[@"id"]); if (pid.length && ![pid isEqualToString:selfU]) [tg addObject:@[pid, p[@"name"]?:@"?"]]; }
+        for (NSDictionary *p in ps){ NSString *pid=farmStr(p[@"id"]); if (pid.length) [tg addObject:@[pid, p[@"name"]?:@"?"]]; }
         NSString *auth=tdttToken(); NSString *nAuth=nvcToken(); NSInteger srv=self.farmServer;
         for (NSArray *t in tg){
             if (srv!=1 && auth.length){
@@ -2426,8 +2424,8 @@ static UIColor *pChipTint(void){ return [UIColor colorWithRed:0.16 green:0.42 bl
         [self logln:[NSString stringWithFormat:@"✅ Cấu hình xong %lu đối tượng.",(unsigned long)tg.count]];
         // Bat xoay vong Acc + Page
         dispatch_async(dispatch_get_main_queue(), ^{
-            [self setRotateAll:YES];
-            [self logln:[NSString stringWithFormat:@"🔄 Đã bật xoay: Acc chính + %lu page — sẵn sàng Chạy Job.",(unsigned long)ps.count]];
+            [self setRotateAll:NO];
+            [self logln:[NSString stringWithFormat:@"🔄 Đã bật xoay: CHỈ %lu page — sẵn sàng Chạy Job.",(unsigned long)ps.count]];
         });
     });
 }
